@@ -111,6 +111,18 @@ export async function deleteInscriere(inscriere, transaction) {
 }
 
 /**
+ * Goleste lista de asteptare a slotului, cu ofertele ei, cand slotul intra in
+ * mentenanta (cazul de utilizare 2). Pozitiile nu se renumeroteaza: nu ramane
+ * nicio inscriere pe slot.
+ * @param {number} idSlot
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<void>}
+ */
+export async function deleteInscrieriSlot(idSlot, transaction) {
+  await Inscriere.destroy({ where: { id_slot: idSlot }, transaction });
+}
+
+/**
  * Scoate de pe lista slotului inscrierile cu oferta expirata (cazul de
  * utilizare 2: cine nu raspunde la timp iese de pe lista) si da locurile
  * eliberate urmatorilor.

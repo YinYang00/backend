@@ -6,6 +6,7 @@ import { sequelize } from '../../config/database.js';
 import { AppError } from '../../utils/app-error.js';
 import { FUS_ORAR, toIsoRomania } from '../../utils/ora-romania.js';
 import { findFacilitateById } from '../facilitati/facilitate.service.js';
+import { deleteInscrieriSlot } from '../lista-asteptare/oferta.service.js';
 import {
   Rezervare,
   STARE_ANULATA,
@@ -235,9 +236,11 @@ export async function findSloturiZi(idFacilitate, data) {
 
 /**
  * Blocheaza un slot pentru mentenanta sau il deblocheaza. Blocarea anuleaza
- * rezervarile active ale slotului, in aceeasi tranzactie; deblocarea nu le
- * reface. Randul slotului ramane blocat pana la sfarsit, ca o rezervare
- * simultana sa vada starea noua (ADR 0003).
+ * rezervarile active ale slotului si ii goleste lista de asteptare, cu
+ * ofertele ei (cazul de utilizare 2), in aceeasi tranzactie; deblocarea nu le
+ * reface.
+ * Randul slotului ramane blocat pana la sfarsit, ca o rezervare simultana sa
+ * vada starea noua (ADR 0003).
  * @param {number} idSlot
  * @param {'Mentenanta' | 'Liber'} stare
  * @returns {Promise<SlotPublic>}
@@ -256,6 +259,7 @@ export async function updateStareSlot(idSlot, stare) {
         { stare_rezervare: STARE_ANULATA },
         { where: rezervariActive, transaction },
       );
+      await deleteInscrieriSlot(idSlot, transaction);
     }
     const rezervariRamase = await Rezervare.count({
       where: rezervariActive,

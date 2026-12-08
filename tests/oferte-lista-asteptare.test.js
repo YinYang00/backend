@@ -56,7 +56,7 @@ async function createSlot({ capacitate = 1 } = {}) {
 
 /**
  * Cerere autentificata catre API.
- * @param {'get' | 'post'} metoda
+ * @param {'get' | 'post' | 'patch'} metoda
  * @param {string} cale
  * @param {string} token
  * @param {object} [corp]
@@ -159,6 +159,22 @@ async function getSlotPublic(facilitate, slot) {
     .get(`${API}/facilitati/${facilitate.id_facilitate}/sloturi`)
     .query({ data: '2099-03-11' });
   return res.body.find((rand) => rand.id_slot === slot.id_slot);
+}
+
+/**
+ * Blocheaza sau deblocheaza slotul, ca administrator.
+ * @param {Slot} slot
+ * @param {'Mentenanta' | 'Liber'} stare
+ * @returns {Promise<void>}
+ */
+async function schimbaStareaSlotului(slot, stare) {
+  const { token } = await createUtilizatorAutentificat({
+    rol: 'Administrator',
+  });
+  const res = await cerere('patch', `/sloturi/${slot.id_slot}`, token, {
+    stare,
+  });
+  expect(res.status).toBe(200);
 }
 
 describe('oferta la anularea unei rezervari', () => {
@@ -339,5 +355,39 @@ describe('DELETE /lista-asteptare/:id_inscriere cu oferta activa', () => {
       pozitie: 1,
       expirare_oferta: '2099-03-10T10:55:00+02:00',
     });
+  });
+});
+
+describe('PATCH /sloturi/:id_slot si lista de asteptare', () => {
+  it('blocarea pentru mentenanta goleste lista slotului', async () => {
+    const { slot, primul, alDoilea } = await createSlotCuLista();
+
+    await schimbaStareaSlotului(slot, 'Mentenanta');
+
+    expect(await getInscrieri(primul.token)).toEqual([]);
+    expect(await getInscrieri(alDoilea.token)).toEqual([]);
+  });
+
+  it('oferta activa dispare la blocare si nu mai tine locul dupa deblocare', async () => {
+    const { facilitate, slot, titular, primul, rezervare } =
+      await createSlotCuLista();
+    await anuleaza(titular.token, rezervare);
+    const [oferta] = await getInscrieri(primul.token);
+    expect(oferta.expirare_oferta).not.toBeNull();
+
+    await schimbaStareaSlotului(slot, 'Mentenanta');
+    expect(await getInscrieri(primul.token)).toEqual([]);
+    expect(await getSlotPublic(facilitate, slot)).toMatchObject({
+      stare: 'Mentenanta',
+      locuri_libere: 1,
+    });
+    await schimbaStareaSlotului(slot, 'Liber');
+
+    expect(await getSlotPublic(facilitate, slot)).toMatchObject({
+      stare: 'Liber',
+      locuri_libere: 1,
+    });
+    const altul = await createUtilizatorAutentificat();
+    await rezerva(altul.token, slot);
   });
 });
