@@ -29,6 +29,12 @@ export const Facilitate = sequelize.define(
       type: DataTypes.STRING(150),
       allowNull: false,
     },
+    // Calea publica a imaginii (migrarea 0008); se schimba doar prin
+    // PUT /facilitati/:id_facilitate/imagine.
+    imagine: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
   },
   {
     tableName: 'facilitate',

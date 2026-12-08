@@ -4,6 +4,7 @@ import { ForeignKeyConstraintError, UniqueConstraintError } from 'sequelize';
 
 import { AppError } from '../../utils/app-error.js';
 
+import { removeImagine, saveImagine } from './facilitate.imagine.js';
 import { Facilitate } from './facilitate.model.js';
 
 const HTTP_NOT_FOUND = 404;
@@ -109,4 +110,28 @@ export async function removeFacilitate(id) {
     }
     throw err;
   }
+  await removeImagine(facilitate.imagine);
+}
+
+/**
+ * Pune imaginea primita pe facilitate. Daca facilitatea avea deja o imagine,
+ * cea noua o inlocuieste, iar fisierul vechi se sterge.
+ * @param {number} id
+ * @param {Buffer | undefined} continut Continutul fisierului primit.
+ * @returns {Promise<Facilitate>}
+ * @throws {AppError} 404 daca facilitatea nu exista, 400 daca fisierul
+ *   lipseste sau nu e o imagine JPG, PNG ori WebP.
+ */
+export async function setImagineFacilitate(id, continut) {
+  const facilitate = await findFacilitateById(id);
+  const imagineVeche = facilitate.imagine;
+  const imagineNoua = await saveImagine(continut);
+  try {
+    await facilitate.update({ imagine: imagineNoua });
+  } catch (err) {
+    await removeImagine(imagineNoua);
+    throw err;
+  }
+  await removeImagine(imagineVeche);
+  return facilitate;
 }

@@ -1,4 +1,6 @@
 // Toata configuratia vine din variabile de mediu (vezi .env.example).
+import path from 'node:path';
+
 import 'dotenv/config';
 
 const DEFAULT_PORT = 3000;
@@ -36,6 +38,9 @@ export const env = {
   // semneze tokenuri valide.
   jwtSecret: process.env.JWT_SECRET,
   ofertaMinute: readOfertaMinute(),
+  // Directorul in care se salveaza imaginile incarcate (YT-110), servit
+  // public la /uploads. Relativ la directorul din care porneste serverul.
+  uploadsDir: path.resolve(process.env.UPLOADS_DIR ?? 'uploads'),
   db: {
     host: process.env.DB_HOST ?? 'localhost',
     port: Number(process.env.DB_PORT ?? DEFAULT_DB_PORT),

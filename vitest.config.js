@@ -1,3 +1,6 @@
+import os from 'node:os';
+import path from 'node:path';
+
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -8,5 +11,10 @@ export default defineConfig({
     // inaintea fiecarui test.
     globalSetup: ['tests/setup/global-setup.js'],
     setupFiles: ['tests/setup/goleste-tabele.js'],
+    // Imaginile incarcate in teste ajung intr-un director temporar, nu in
+    // uploads/ din proiect.
+    env: {
+      UPLOADS_DIR: path.join(os.tmpdir(), 'campus-sports-booking-uploads-test'),
+    },
   },
 });
