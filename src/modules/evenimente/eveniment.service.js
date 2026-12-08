@@ -19,6 +19,19 @@ export function addConexiune(write) {
 }
 
 /**
+ * Scrie evenimentul pe toate conexiunile deschise.
+ * @param {string} nume numele evenimentului SSE
+ * @param {object} date datele lui, trimise ca JSON
+ * @returns {void}
+ */
+function sendEveniment(nume, date) {
+  const text = `event: ${nume}\ndata: ${JSON.stringify(date)}\n\n`;
+  for (const write of conexiuni) {
+    write(text);
+  }
+}
+
+/**
  * Trimite tuturor conexiunilor starea slotului, citita dupa ce tranzactia
  * care l-a schimbat s-a incheiat. Nu arunca: schimbarea e deja salvata, deci
  * o eroare aici doar se scrie in log.
@@ -31,15 +44,12 @@ export async function publishSlotActualizat(idSlot) {
     if (!slot) {
       return;
     }
-    const dateEveniment = JSON.stringify({
+    sendEveniment('slot-actualizat', {
       id_slot: slot.id_slot,
       id_facilitate: slot.id_facilitate,
       stare: slot.stare,
       locuri_libere: slot.locuri_libere,
     });
-    for (const write of conexiuni) {
-      write(`event: slot-actualizat\ndata: ${dateEveniment}\n\n`);
-    }
   } catch (err) {
     console.error('Evenimentul slot-actualizat nu a putut fi trimis:', err);
   }
@@ -55,13 +65,22 @@ export async function publishSlotActualizat(idSlot) {
  */
 export function publishOferte(oferte) {
   for (const oferta of oferte) {
-    const dateEveniment = JSON.stringify({
+    sendEveniment('oferta-noua', {
       id_inscriere: oferta.id_inscriere,
       id_slot: oferta.id_slot,
       expirare_oferta: toIsoRomania(oferta.expirare_oferta),
     });
-    for (const write of conexiuni) {
-      write(`event: oferta-noua\ndata: ${dateEveniment}\n\n`);
-    }
   }
+}
+
+/**
+ * Anunta ca pozitiile de pe lista de asteptare a slotului s-au schimbat, cu
+ * evenimentul lista-actualizata. Evenimentul nu spune cine s-a mutat: fluxul
+ * e public, iar interfata reincarca GET /lista-asteptare daca are o inscriere
+ * pe slot (YT-109).
+ * @param {number} idSlot
+ * @returns {void}
+ */
+export function publishListaActualizata(idSlot) {
+  sendEveniment('lista-actualizata', { id_slot: idSlot });
 }
