@@ -1,3 +1,12 @@
-node scripts/check-branch-name.js
+# Git trimite pe stdin cate un rand pentru fiecare ref:
+# <ref local> <sha local> <ref remote> <sha remote>.
+# Se verifica branch-urile de destinatie; stergerile (sha local doar din
+# zerouri) si tag-urile nu se verifica.
+branchuri=$(awk '$2 !~ /^0+$/ && $3 ~ /^refs\/heads\// { sub(/^refs\/heads\//, "", $3); print $3 }')
+# $branchuri ramane fara ghilimele ca fiecare branch sa fie un argument separat;
+# numele de branch-uri din git nu pot contine spatii.
+if [ -n "$branchuri" ]; then
+  node scripts/check-branch-name.js $branchuri
+fi
 npm run lint
 npm run format:check

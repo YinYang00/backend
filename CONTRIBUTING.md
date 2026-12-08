@@ -15,6 +15,8 @@ Reguli comune pentru repository-urile [`backend`](https://github.com/YinYang00/b
 
 **Numele branch-ului** = cheia tichetului + titlul tichetului, cu litere mici, cratime și fără diacritice: `YT-<nr>-<titlu-tichet>`. Formatul este verificat de hook-ul `pre-push` și de job-ul `branch-name` din CI.
 
+**Branch-urile de versiune** (`mvp`, `v<major>.<minor>`, de exemplu `v1.0`) se creează din `main` când se livrează o versiune și se publică cu `git push -u origin <versiune>`. Hook-ul `pre-push` verifică branch-urile pe care se face push, nu branch-ul curent, deci push-ul se poate face și de pe `main`.
+
 ## 2. Commit-uri
 
 - Format: `YT-<nr>: <descriere la imperativ>`, cu maximum 72 de caractere pe prima linie. Exemplu: `YT-32: Adauga ruta DELETE /facilitati/:id`.
