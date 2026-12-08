@@ -5,14 +5,32 @@ import { Op, QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database.js';
 import { AppError } from '../../utils/app-error.js';
 import { toIsoRomania } from '../../utils/ora-romania.js';
+import {
+  publishOferte,
+  publishSlotActualizat,
+} from '../evenimente/eveniment.service.js';
 import { Rezervare, STARI_ACTIVE } from '../rezervari/rezervare.model.js';
-import { findSlotBlocat } from '../rezervari/rezervare.service.js';
-import { findSlotPublic, toSlotPublic } from '../sloturi/slot.service.js';
+import {
+  findSlotBlocat,
+  insertRezervare,
+} from '../rezervari/rezervare.service.js';
+import {
+  SQL_LOCURI_OFERITE,
+  findSlotPublic,
+  toSlotPublic,
+} from '../sloturi/slot.service.js';
 
 import { Inscriere } from './inscriere.model.js';
+import {
+  countLocuriOferite,
+  createOferte,
+  deleteInscriere,
+  expireOferte,
+} from './oferta.service.js';
 
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
+const HTTP_GONE = 410;
 const STARE_MENTENANTA = 'Mentenanta';
 
 // Inscrierile unui utilizator, fiecare cu slotul ei si ocuparea lui calculata
@@ -20,7 +38,8 @@ const STARE_MENTENANTA = 'Mentenanta';
 const SQL_INSCRIERI_UTILIZATOR = `
   SELECT l.id_inscriere, l.pozitie, l.expirare_oferta,
          s.id_slot, s.id_facilitate, s.ora_inceput, s.ora_sfarsit, s.stare,
-         f.capacitate_maxima, COUNT(r.id_rezervare)::int AS rezervari_active
+         f.capacitate_maxima, COUNT(r.id_rezervare)::int AS rezervari_active,
+         ${SQL_LOCURI_OFERITE}
   FROM lista_asteptare l
   JOIN slot s ON s.id_slot = l.id_slot
   JOIN facilitate f ON f.id_facilitate = s.id_facilitate
@@ -93,7 +112,8 @@ async function assertSlotOcupat(slot, idUtilizator, transaction) {
       'Ai deja o rezervare activa pe acest slot.',
     );
   }
-  if (rezervariActive.length < slot.capacitate_maxima) {
+  const locuriOferite = await countLocuriOferite(slot.id_slot, transaction);
+  if (rezervariActive.length + locuriOferite < slot.capacitate_maxima) {
     throw new AppError(
       HTTP_CONFLICT,
       'SLOT_LIBER',
@@ -169,15 +189,43 @@ export async function createInscriere(idUtilizator, idSlot) {
 }
 
 /**
+ * Trece ofertele expirate la urmatorii de pe liste, pe toate sloturile, si le
+ * anunta pe fluxul de evenimente. Ruleaza periodic din server.js si inaintea
+ * cererilor care depind de oferte, ca expirarea sa nu astepte timerul.
+ * Fiecare slot are tranzactia lui, cu randul slotului blocat (ADR 0003).
+ * @returns {Promise<void>}
+ */
+export async function processOferteExpirate() {
+  const sloturi = await Inscriere.findAll({
+    attributes: ['id_slot'],
+    where: { expirare_oferta: { [Op.lte]: new Date() } },
+    group: ['id_slot'],
+    raw: true,
+  });
+  for (const { id_slot: idSlot } of sloturi) {
+    const oferte = await sequelize.transaction(async (transaction) =>
+      expireOferte(await findSlotBlocat(idSlot, transaction), transaction),
+    );
+    publishOferte(oferte);
+    await publishSlotActualizat(idSlot);
+  }
+}
+
+/**
  * Inscrierile utilizatorului pe listele de asteptare, in ordinea orei
- * slotului, fiecare cu pozitia lui pe lista.
+ * slotului, fiecare cu pozitia lui pe lista. Ofertele expirate se trec
+ * inainte la urmatorii, ca utilizatorul sa-si vada oferta proaspata.
  * @param {number} idUtilizator
  * @returns {Promise<InscrierePublica[]>}
  */
 export async function findInscrieriUtilizator(idUtilizator) {
+  await processOferteExpirate();
   const randuri = await sequelize.query(SQL_INSCRIERI_UTILIZATOR, {
     type: QueryTypes.SELECT,
-    replacements: { idUtilizator, stariActive: STARI_ACTIVE },
+    replacements: {
+      idUtilizator,
+      stariActive: STARI_ACTIVE,
+    },
   });
   return randuri.map((rand) =>
     toInscrierePublica(rand, toSlotPublic(rand, rand.capacitate_maxima)),
@@ -206,38 +254,113 @@ async function findInscriereProprie(idInscriere, idUtilizator, transaction) {
 }
 
 /**
+ * Inscrierea utilizatorului, cu slotul ei blocat pana la sfarsitul
+ * tranzactiei, ca inscrierile, retragerile si ofertele de pe aceeasi lista sa
+ * treaca pe rand. Inscrierea se citeste din nou dupa blocare: o retragere
+ * simultana din fata ei i-a putut schimba pozitia, iar o cerere simultana
+ * identica a stears-o deja.
+ * @param {number} idInscriere
+ * @param {number} idUtilizator
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{inscriere: Inscriere,
+ *   slot: import('../rezervari/rezervare.service.js').SlotBlocat}>}
+ * @throws {AppError} 404 daca inscrierea nu exista sau e a altui utilizator.
+ */
+async function findInscriereBlocata(idInscriere, idUtilizator, transaction) {
+  const { id_slot: idSlot } = await findInscriereProprie(
+    idInscriere,
+    idUtilizator,
+    transaction,
+  );
+  const slot = await findSlotBlocat(idSlot, transaction);
+  const inscriere = await findInscriereProprie(
+    idInscriere,
+    idUtilizator,
+    transaction,
+  );
+  return { inscriere, slot };
+}
+
+/**
  * Retrage utilizatorul de pe lista de asteptare; cei din spatele lui urca un
- * loc. Randul slotului ramane blocat pana la sfarsitul tranzactiei, ca
- * inscrierile si retragerile de pe aceeasi lista sa treaca pe rand.
+ * loc, iar daca avea o oferta activa, locul ei se ofera urmatorului. Randul
+ * slotului ramane blocat pana la sfarsitul tranzactiei, ca inscrierile si
+ * retragerile de pe aceeasi lista sa treaca pe rand.
  * @param {number} idInscriere
  * @param {number} idUtilizator
  * @returns {Promise<void>}
  * @throws {AppError} 404 daca inscrierea nu exista sau e a altui utilizator.
  */
 export async function removeInscriere(idInscriere, idUtilizator) {
-  await sequelize.transaction(async (transaction) => {
-    const { id_slot: idSlot } = await findInscriereProprie(
+  const { idSlot, oferte } = await sequelize.transaction(
+    async (transaction) => {
+      const { inscriere, slot } = await findInscriereBlocata(
+        idInscriere,
+        idUtilizator,
+        transaction,
+      );
+      await deleteInscriere(inscriere, transaction);
+      // Daca pleca cu o oferta activa, locul ei trece la urmatorul.
+      return {
+        idSlot: slot.id_slot,
+        oferte: await createOferte(slot, transaction),
+      };
+    },
+  );
+  if (oferte.length > 0) {
+    publishOferte(oferte);
+    await publishSlotActualizat(idSlot);
+  }
+}
+
+/**
+ * Accepta oferta inscrierii: rezerva locul tinut de ea si scoate inscrierea
+ * de pe lista. Randul slotului ramane blocat pana la sfarsitul tranzactiei,
+ * ca la rezervarea directa (ADR 0003).
+ * @param {number} idInscriere
+ * @param {number} idUtilizator
+ * @returns {Promise<import('../rezervari/rezervare.service.js').RezervarePublica>}
+ * @throws {AppError} 404 daca inscrierea nu exista sau e a altui utilizator;
+ *   410 OFERTA_EXPIRATA daca termenul a trecut (inscrierea iese de pe lista si
+ *   locul se ofera urmatorului); 409 OFERTA_INEXISTENTA daca inscrierea nu
+ *   are oferta; erorile de la insertRezervare daca locul nu poate fi
+ *   rezervat.
+ */
+export async function acceptOferta(idInscriere, idUtilizator) {
+  const rezultat = await sequelize.transaction(async (transaction) => {
+    const { inscriere, slot } = await findInscriereBlocata(
       idInscriere,
       idUtilizator,
       transaction,
     );
-    await findSlotBlocat(idSlot, transaction);
-    // Citita din nou dupa blocare: o retragere simultana din fata ei i-a
-    // putut schimba pozitia, iar o cerere simultana identica a stears-o deja.
-    const { pozitie } = await findInscriereProprie(
-      idInscriere,
+    if (!inscriere.expirare_oferta) {
+      throw new AppError(
+        HTTP_CONFLICT,
+        'OFERTA_INEXISTENTA',
+        'Nu ai o oferta pentru acest slot: asteapta-ti randul pe lista.',
+      );
+    }
+    if (inscriere.expirare_oferta <= new Date()) {
+      return { slot, oferte: await expireOferte(slot, transaction) };
+    }
+    const rezervare = await insertRezervare(
+      slot,
       idUtilizator,
       transaction,
+      idInscriere,
     );
-    await Inscriere.destroy({
-      where: { id_inscriere: idInscriere },
-      transaction,
-    });
-    // Constrangerea UNIQUE (id_slot, pozitie) e DEFERRABLE (migrarea 0007),
-    // deci se verifica la sfarsitul UPDATE-ului, nu rand cu rand.
-    await Inscriere.decrement('pozitie', {
-      where: { id_slot: idSlot, pozitie: { [Op.gt]: pozitie } },
-      transaction,
-    });
+    await deleteInscriere(inscriere, transaction);
+    return { rezervare };
   });
+  if (!rezultat.rezervare) {
+    // Expirarea s-a salvat, deci urmatorul afla de oferta lui inainte de 410.
+    publishOferte(rezultat.oferte);
+    await publishSlotActualizat(rezultat.slot.id_slot);
+    throw new AppError(
+      HTTP_GONE,
+      'OFERTA_EXPIRATA',
+      'Oferta a expirat si a trecut la urmatorul utilizator.',
+    );
+  }
+  return rezultat.rezervare;
 }

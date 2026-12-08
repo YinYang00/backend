@@ -2,7 +2,10 @@
 // Erorile ajung in error-handler (Express 5 prinde erorile din async).
 import { matchedData } from 'express-validator';
 
+import { publishSlotActualizat } from '../evenimente/eveniment.service.js';
+
 import {
+  acceptOferta,
   createInscriere,
   findInscrieriUtilizator,
   removeInscriere,
@@ -42,4 +45,21 @@ export async function remove(req, res) {
   });
   await removeInscriere(idInscriere, req.utilizator.id_utilizator);
   res.status(HTTP_NO_CONTENT).end();
+}
+
+/**
+ * POST /lista-asteptare/:id_inscriere/acceptare
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
+export async function accept(req, res) {
+  const { id_inscriere: idInscriere } = matchedData(req, {
+    locations: ['params'],
+  });
+  const rezervare = await acceptOferta(
+    idInscriere,
+    req.utilizator.id_utilizator,
+  );
+  await publishSlotActualizat(rezervare.slot.id_slot);
+  res.status(HTTP_CREATED).json(rezervare);
 }

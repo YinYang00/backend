@@ -2,7 +2,11 @@
 // Erorile ajung in error-handler (Express 5 prinde erorile din async).
 import { matchedData } from 'express-validator';
 
-import { publishSlotActualizat } from '../evenimente/eveniment.service.js';
+import {
+  publishOferte,
+  publishSlotActualizat,
+} from '../evenimente/eveniment.service.js';
+import { processOferteExpirate } from '../lista-asteptare/inscriere.service.js';
 
 import {
   cancelRezervare,
@@ -41,6 +45,8 @@ export async function getById(req, res) {
  */
 export async function create(req, res) {
   const { id_slot: idSlot } = matchedData(req, { locations: ['body'] });
+  // Un loc cu oferta expirata se da intai urmatorului de pe lista (YT-87).
+  await processOferteExpirate();
   const rezervare = await createRezervare(req.utilizator.id_utilizator, idSlot);
   await publishSlotActualizat(idSlot);
   res.status(HTTP_CREATED).json(rezervare);
@@ -55,7 +61,11 @@ export async function cancel(req, res) {
   const { id_rezervare: idRezervare } = matchedData(req, {
     locations: ['params'],
   });
-  const rezervare = await cancelRezervare(idRezervare, req.utilizator);
+  const { rezervare, oferte } = await cancelRezervare(
+    idRezervare,
+    req.utilizator,
+  );
   await publishSlotActualizat(rezervare.slot.id_slot);
+  publishOferte(oferte);
   res.json(rezervare);
 }

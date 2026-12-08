@@ -28,3 +28,11 @@ listaAsteptareRouter.delete(
   validate,
   controller.remove,
 );
+
+listaAsteptareRouter.post(
+  '/:id_inscriere/acceptare',
+  autentificare,
+  idInscriereParamRules,
+  validate,
+  controller.accept,
+);

@@ -3,6 +3,31 @@ import 'dotenv/config';
 
 const DEFAULT_PORT = 3000;
 const DEFAULT_DB_PORT = 5432;
+// Termenul ofertei pentru un loc eliberat (YT-87): intre 30 si 60 de minute.
+const DEFAULT_OFERTA_MINUTE = 45;
+const MIN_OFERTA_MINUTE = 30;
+const MAX_OFERTA_MINUTE = 60;
+
+/**
+ * Citeste OFERTA_MINUTE si opreste pornirea daca valoarea e in afara
+ * intervalului permis, ca o greseala in .env sa nu treaca neobservata.
+ * @returns {number}
+ * @throws {Error} daca valoarea nu e un numar intreg intre 30 si 60.
+ */
+function readOfertaMinute() {
+  const minute = Number(process.env.OFERTA_MINUTE ?? DEFAULT_OFERTA_MINUTE);
+  if (
+    !Number.isInteger(minute) ||
+    minute < MIN_OFERTA_MINUTE ||
+    minute > MAX_OFERTA_MINUTE
+  ) {
+    throw new Error(
+      `OFERTA_MINUTE trebuie sa fie intre ${MIN_OFERTA_MINUTE} si ` +
+        `${MAX_OFERTA_MINUTE} (acum: ${process.env.OFERTA_MINUTE}).`,
+    );
+  }
+  return minute;
+}
 
 export const env = {
   port: Number(process.env.PORT ?? DEFAULT_PORT),
@@ -10,6 +35,7 @@ export const env = {
   // Fara valoare implicita: un secret scris in cod ar permite oricui sa
   // semneze tokenuri valide.
   jwtSecret: process.env.JWT_SECRET,
+  ofertaMinute: readOfertaMinute(),
   db: {
     host: process.env.DB_HOST ?? 'localhost',
     port: Number(process.env.DB_PORT ?? DEFAULT_DB_PORT),
