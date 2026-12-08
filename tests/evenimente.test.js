@@ -174,6 +174,48 @@ describe('GET /evenimente', () => {
     });
   });
 
+  it('trimite oferta-noua, fara utilizator, cand locul anulat se ofera listei', async () => {
+    const { slot } = await createSlot();
+    const titular = await createUtilizatorAutentificat();
+    const altul = await createUtilizatorAutentificat();
+    const inAsteptare = await createUtilizatorAutentificat();
+    const rezervare = await sendCerere('POST', '/rezervari', titular.token, {
+      id_slot: slot.id_slot,
+    });
+    await sendCerere('POST', '/rezervari', altul.token, {
+      id_slot: slot.id_slot,
+    });
+    const inscriere = await sendCerere(
+      'POST',
+      '/lista-asteptare',
+      inAsteptare.token,
+      { id_slot: slot.id_slot },
+    );
+    const { id_rezervare: idRezervare } = await rezervare.json();
+    const { id_inscriere: idInscriere } = await inscriere.json();
+    conexiune = await openEvenimente();
+
+    await sendCerere(
+      'POST',
+      `/rezervari/${idRezervare}/anulare`,
+      titular.token,
+    );
+
+    expect((await conexiune.nextEveniment()).data).toMatchObject({
+      id_slot: slot.id_slot,
+      stare: 'Ocupat',
+      locuri_libere: 0,
+    });
+    expect(await conexiune.nextEveniment()).toEqual({
+      event: 'oferta-noua',
+      data: {
+        id_inscriere: idInscriere,
+        id_slot: slot.id_slot,
+        expirare_oferta: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      },
+    });
+  });
+
   it('trimite slot-actualizat la blocarea si deblocarea slotului', async () => {
     const { slot } = await createSlot();
     const admin = await createUtilizatorAutentificat({ rol: 'Administrator' });

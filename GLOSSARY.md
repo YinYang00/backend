@@ -46,6 +46,14 @@ _Avoid_: rezervare validă, rezervare curentă
 Trecerea unei rezervări în starea `Anulata`, care eliberează locul ei.
 _Avoid_: ștergere, renunțare
 
+**Listă de așteptare**:
+Coada utilizatorilor care așteaptă un loc într-un slot ocupat, în ordinea înscrierii; fiecare înscriere are o poziție.
+_Avoid_: coadă, waitlist
+
+**Ofertă**:
+Dreptul primului de pe lista de așteptare de a lua, până la un termen, locul eliberat de o anulare. Cât timp e activă, ține locul; după termen trece la următorul.
+_Avoid_: invitație, notificare (pentru acest sens)
+
 **Neonorată**:
 Starea unei rezervări la care utilizatorul nu și-a confirmat prezența până la termen.
 _Avoid_: no-show (în cod și în API)

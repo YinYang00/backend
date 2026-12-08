@@ -8,6 +8,11 @@ import { sequelize } from '../../config/database.js';
 import { AppError } from '../../utils/app-error.js';
 import { toIsoRomania } from '../../utils/ora-romania.js';
 
+import {
+  countLocuriOferite,
+  createOferte,
+} from '../lista-asteptare/oferta.service.js';
+
 import { assertLimiteAcces } from './limite-acces.service.js';
 import { Rezervare, STARE_ANULATA, STARI_ACTIVE } from './rezervare.model.js';
 
@@ -128,10 +133,16 @@ function isSlotInceput(slot) {
  * @param {SlotBlocat} slot
  * @param {number} idUtilizator
  * @param {import('sequelize').Transaction} transaction
+ * @param {number} [idInscriereOferta] oferta acceptata, al carei loc il ia
  * @returns {Promise<void>}
  * @throws {AppError} 409 SLOT_OCUPAT sau REZERVARE_SUPRAPUSA.
  */
-async function assertLocDisponibil(slot, idUtilizator, transaction) {
+async function assertLocDisponibil(
+  slot,
+  idUtilizator,
+  transaction,
+  idInscriereOferta,
+) {
   if (slot.stare === STARE_MENTENANTA) {
     throw createEroareSlotOcupat('Slotul este blocat pentru mentenanta.');
   }
@@ -153,7 +164,13 @@ async function assertLocDisponibil(slot, idUtilizator, transaction) {
   ) {
     throw createEroareRezervareSuprapusa();
   }
-  if (rezervariActive.length >= slot.capacitate_maxima) {
+  // Locurile oferite celor de pe lista de asteptare sunt tinute (ADR 0005).
+  const locuriOferite = await countLocuriOferite(
+    slot.id_slot,
+    transaction,
+    idInscriereOferta,
+  );
+  if (rezervariActive.length + locuriOferite >= slot.capacitate_maxima) {
     throw createEroareSlotOcupat('Slotul nu mai are locuri libere.');
   }
 }
@@ -249,29 +266,38 @@ export async function findRezervareById(idRezervare, utilizator) {
 }
 
 /**
- * Rezerva un loc pentru utilizator intr-un slot. Totul se face intr-o
- * tranzactie, cu randul slotului blocat (ADR 0003).
+ * Rezerva un loc pentru utilizator in slotul deja blocat, in tranzactia
+ * apelantului: la rezervarea directa sau la acceptarea unei oferte.
+ * @param {SlotBlocat} slot
  * @param {number} idUtilizator
- * @param {number} idSlot
+ * @param {import('sequelize').Transaction} transaction
+ * @param {number} [idInscriereOferta] oferta acceptata: locul ei nu se
+ *   numara ca ocupat, pentru ca il ia chiar acest utilizator
  * @returns {Promise<RezervarePublica>}
- * @throws {AppError} 401 daca contul utilizatorului nu mai exista; 404 daca
- *   slotul nu exista; 409 SLOT_OCUPAT daca slotul e in mentenanta, a inceput
- *   sau e plin; 409 REZERVARE_SUPRAPUSA daca utilizatorul are deja o
- *   rezervare activa suprapusa in timp, la orice facilitate; 422 PREA_DEVREME
- *   sau LIMITA_SAPTAMANALA daca incalca regula de acces a categoriei lui.
+ * @throws {AppError} 401 daca contul utilizatorului nu mai exista; 409
+ *   SLOT_OCUPAT daca slotul e in mentenanta, a inceput sau e plin; 409
+ *   REZERVARE_SUPRAPUSA daca utilizatorul are deja o rezervare activa
+ *   suprapusa in timp, la orice facilitate; 422 PREA_DEVREME sau
+ *   LIMITA_SAPTAMANALA daca incalca regula de acces a categoriei lui.
  */
-export async function createRezervare(idUtilizator, idSlot) {
+export async function insertRezervare(
+  slot,
+  idUtilizator,
+  transaction,
+  idInscriereOferta,
+) {
+  await assertLocDisponibil(slot, idUtilizator, transaction, idInscriereOferta);
+  await assertLimiteAcces(slot, idUtilizator, transaction);
   try {
-    return await sequelize.transaction(async (transaction) => {
-      const slot = await findSlotBlocat(idSlot, transaction);
-      await assertLocDisponibil(slot, idUtilizator, transaction);
-      await assertLimiteAcces(slot, idUtilizator, transaction);
-      const rezervare = await Rezervare.create(
-        { id_utilizator: idUtilizator, id_slot: idSlot, cod_qr: randomUUID() },
-        { transaction },
-      );
-      return toRezervarePublica(rezervare, slot);
-    });
+    const rezervare = await Rezervare.create(
+      {
+        id_utilizator: idUtilizator,
+        id_slot: slot.id_slot,
+        cod_qr: randomUUID(),
+      },
+      { transaction },
+    );
+    return toRezervarePublica(rezervare, slot);
   } catch (err) {
     // Baza de date refuza o rezervare suprapusa cu alta rezervare activa a
     // utilizatorului, chiar daca cele doua cereri au blocat sloturi diferite.
@@ -287,24 +313,60 @@ export async function createRezervare(idUtilizator, idSlot) {
 }
 
 /**
- * Anuleaza o rezervare: trece in starea Anulata si nu mai ocupa loc. Randul
- * rezervarii ramane blocat pana la sfarsitul tranzactiei, deci doua anulari
- * simultane nu trec amandoua.
+ * Rezerva un loc pentru utilizator intr-un slot. Totul se face intr-o
+ * tranzactie, cu randul slotului blocat (ADR 0003).
+ * @param {number} idUtilizator
+ * @param {number} idSlot
+ * @returns {Promise<RezervarePublica>}
+ * @throws {AppError} 404 daca slotul nu exista; celelalte erori ca la
+ *   insertRezervare.
+ */
+export async function createRezervare(idUtilizator, idSlot) {
+  return sequelize.transaction(async (transaction) => {
+    const slot = await findSlotBlocat(idSlot, transaction);
+    return insertRezervare(slot, idUtilizator, transaction);
+  });
+}
+
+/**
+ * Rezervarea, cu slotul si facilitatea ei, citita in tranzactie.
+ * @param {number} idRezervare
+ * @param {import('sequelize').Transaction} transaction
+ * @param {string} [blocare] clauza FOR UPDATE, daca randul se blocheaza
+ * @returns {Promise<RandRezervare | undefined>}
+ */
+async function findRandRezervare(idRezervare, transaction, blocare = '') {
+  const [rand] = await sequelize.query(
+    `${SQL_REZERVARI_CU_SLOT} WHERE r.id_rezervare = :idRezervare ${blocare}`,
+    { type: QueryTypes.SELECT, replacements: { idRezervare }, transaction },
+  );
+  return rand;
+}
+
+/**
+ * Anuleaza o rezervare: trece in starea Anulata si locul ei se ofera primului
+ * de pe lista de asteptare a slotului (ADR 0005). Slotul se blocheaza inaintea
+ * rezervarii, in aceeasi ordine ca la rezervare si la mentenanta, deci doua
+ * anulari simultane nu trec amandoua, iar locul nu poate fi luat de altcineva
+ * intre anulare si oferta.
  * @param {number} idRezervare
  * @param {{id_utilizator: number, rol: string}} utilizator utilizatorul curent
- * @returns {Promise<RezervarePublica>}
+ * @returns {Promise<{rezervare: RezervarePublica,
+ *   oferte: import('../lista-asteptare/oferta.service.js').OfertaNoua[]}>}
  * @throws {AppError} 404 daca rezervarea nu exista sau e a altui utilizator
  *   (administratorul anuleaza orice rezervare); 409 REZERVARE_INACTIVA daca
  *   rezervarea nu e activa; 409 ANULARE_TARZIE daca slotul a inceput.
  */
 export async function cancelRezervare(idRezervare, utilizator) {
   return sequelize.transaction(async (transaction) => {
-    const [rand] = await sequelize.query(
-      `${SQL_REZERVARI_CU_SLOT} WHERE r.id_rezervare = :idRezervare
-       FOR UPDATE OF r`,
-      { type: QueryTypes.SELECT, replacements: { idRezervare }, transaction },
+    const gasita = await findRandRezervare(idRezervare, transaction);
+    assertRezervareVizibila(gasita, idRezervare, utilizator);
+    const slot = await findSlotBlocat(gasita.id_slot, transaction);
+    const rand = await findRandRezervare(
+      idRezervare,
+      transaction,
+      'FOR UPDATE OF r',
     );
-    assertRezervareVizibila(rand, idRezervare, utilizator);
     if (!STARI_ACTIVE.includes(rand.stare_rezervare)) {
       throw new AppError(
         HTTP_CONFLICT,
@@ -323,9 +385,12 @@ export async function cancelRezervare(idRezervare, utilizator) {
       { stare_rezervare: STARE_ANULATA },
       { where: { id_rezervare: idRezervare }, transaction },
     );
-    return toRezervarePublica(
-      { ...rand, stare_rezervare: STARE_ANULATA },
-      rand,
-    );
+    return {
+      rezervare: toRezervarePublica(
+        { ...rand, stare_rezervare: STARE_ANULATA },
+        rand,
+      ),
+      oferte: await createOferte(slot, transaction),
+    };
   });
 }

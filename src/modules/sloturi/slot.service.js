@@ -55,11 +55,22 @@ const SQL_MINUTE_REALE = `
   ) / 60 AS minute
 `;
 
+/**
+ * Coloana locuri_oferite: cate locuri ale slotului `s` tin ofertele de pe
+ * lista de asteptare (ADR 0005).
+ */
+export const SQL_LOCURI_OFERITE = `
+  (SELECT COUNT(*)::int FROM lista_asteptare l
+   WHERE l.id_slot = s.id_slot AND l.expirare_oferta IS NOT NULL)
+  AS locuri_oferite
+`;
+
 // Sloturile care incep in ziua ceruta, de la miezul noptii la miezul noptii in
-// ora Romaniei, fiecare cu numarul rezervarilor active (ADR 0003).
+// ora Romaniei, fiecare cu numarul rezervarilor active si al locurilor oferite (ADR 0003,
+// ADR 0005).
 const SQL_SLOTURI_ZI = `
   SELECT s.id_slot, s.id_facilitate, s.ora_inceput, s.ora_sfarsit, s.stare,
-         COUNT(r.id_rezervare)::int AS rezervari_active
+         COUNT(r.id_rezervare)::int AS rezervari_active, ${SQL_LOCURI_OFERITE}
   FROM slot s
   LEFT JOIN rezervare r
     ON r.id_slot = s.id_slot AND r.stare_rezervare IN (:stariActive)
@@ -71,10 +82,12 @@ const SQL_SLOTURI_ZI = `
   ORDER BY s.ora_inceput
 `;
 
-// Un slot cu capacitatea facilitatii si numarul rezervarilor active.
+// Un slot cu capacitatea facilitatii si numarul rezervarilor active si
+// al locurilor oferite.
 const SQL_SLOT_CU_OCUPARE = `
   SELECT s.id_slot, s.id_facilitate, s.ora_inceput, s.ora_sfarsit, s.stare,
-         f.capacitate_maxima, COUNT(r.id_rezervare)::int AS rezervari_active
+         f.capacitate_maxima, COUNT(r.id_rezervare)::int AS rezervari_active,
+         ${SQL_LOCURI_OFERITE}
   FROM slot s
   JOIN facilitate f ON f.id_facilitate = s.id_facilitate
   LEFT JOIN rezervare r
@@ -103,15 +116,19 @@ function toReplacements(programZi) {
  * Pastreaza datele slotului care ies din API si calculeaza ocuparea lui
  * (ADR 0003).
  * @param {{id_slot: number, id_facilitate: number, ora_inceput: Date,
- *   ora_sfarsit: Date, stare: string, rezervari_active?: number}} slot Un
- *   slot proaspat generat nu are rezervari_active, deci are toate locurile.
+ *   ora_sfarsit: Date, stare: string, rezervari_active?: number,
+ *   locuri_oferite?: number}} slot Un slot proaspat generat nu are
+ *   rezervari_active si locuri_oferite, deci are toate locurile.
  * @param {number} capacitate Capacitatea facilitatii.
  * @returns {SlotPublic}
  */
 export function toSlotPublic(slot, capacitate) {
   // Capacitatea poate scadea sub rezervarile deja facute; atunci slotul e
   // doar ocupat, nu are locuri negative.
-  const locuriLibere = Math.max(0, capacitate - (slot.rezervari_active ?? 0));
+  // Ofertele tin locuri, ca rezervarile active (ADR 0005).
+  const locuriOcupate =
+    (slot.rezervari_active ?? 0) + (slot.locuri_oferite ?? 0);
+  const locuriLibere = Math.max(0, capacitate - locuriOcupate);
   return {
     id_slot: slot.id_slot,
     id_facilitate: slot.id_facilitate,
