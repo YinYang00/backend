@@ -6,6 +6,7 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { evenimenteRouter } from './modules/evenimente/eveniment.routes.js';
 import { facilitatiRouter } from './modules/facilitati/facilitate.routes.js';
+import { listaAsteptareRouter } from './modules/lista-asteptare/inscriere.routes.js';
 import { reguliAccesRouter } from './modules/reguli-acces/regula-acces.routes.js';
 import { rezervariRouter } from './modules/rezervari/rezervare.routes.js';
 import { slotRouter, sloturiRouter } from './modules/sloturi/slot.routes.js';
@@ -31,6 +32,7 @@ export function createApp() {
   app.use(`${API_PREFIX}/evenimente`, evenimenteRouter);
   app.use(`${API_PREFIX}/facilitati`, facilitatiRouter);
   app.use(`${API_PREFIX}/facilitati/:id_facilitate/sloturi`, sloturiRouter);
+  app.use(`${API_PREFIX}/lista-asteptare`, listaAsteptareRouter);
   app.use(
     `${API_PREFIX}/facilitati/:id_facilitate/reguli-acces`,
     reguliAccesRouter,

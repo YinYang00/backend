@@ -108,7 +108,7 @@ function toReplacements(programZi) {
  * @param {number} capacitate Capacitatea facilitatii.
  * @returns {SlotPublic}
  */
-function toSlotPublic(slot, capacitate) {
+export function toSlotPublic(slot, capacitate) {
   // Capacitatea poate scadea sub rezervarile deja facute; atunci slotul e
   // doar ocupat, nu are locuri negative.
   const locuriLibere = Math.max(0, capacitate - (slot.rezervari_active ?? 0));
