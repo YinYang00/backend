@@ -24,6 +24,9 @@ export function createApp() {
 
   app.use(cors({ origin: env.corsOrigin }));
   app.use(express.json());
+  // Imaginile incarcate (YT-110), in afara prefixului API: sunt fisiere, nu
+  // resurse REST.
+  app.use('/uploads', express.static(env.uploadsDir));
 
   app.get(`${API_PREFIX}/health`, (_req, res) => {
     res.json({ status: 'ok' });

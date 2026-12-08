@@ -7,6 +7,7 @@ import {
   findAllFacilitati,
   findFacilitateById,
   removeFacilitate,
+  setImagineFacilitate,
   updateFacilitate,
 } from './facilitate.service.js';
 
@@ -62,4 +63,14 @@ export async function remove(req, res) {
   const { id_facilitate: id } = matchedData(req, { locations: ['params'] });
   await removeFacilitate(id);
   res.status(HTTP_NO_CONTENT).end();
+}
+
+/**
+ * PUT /facilitati/:id_facilitate/imagine (multipart/form-data, campul imagine)
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
+export async function updateImagine(req, res) {
+  const { id_facilitate: id } = matchedData(req, { locations: ['params'] });
+  res.json(await setImagineFacilitate(id, req.file));
 }
