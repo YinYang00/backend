@@ -1,6 +1,6 @@
 // Imaginea unei facilitati (YT-110): primirea fisierului (multer), verificarea
 // formatului si pastrarea lui pe disc, in UPLOADS_DIR/facilitati, de unde
-// app.js il serveste public la /uploads.
+// app.js il serveste public la /api/v1/uploads.
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -13,27 +13,48 @@ import { AppError } from '../../utils/app-error.js';
 const HTTP_BAD_REQUEST = 400;
 const MAX_IMAGINE_MB = 5;
 const OCTETI_PE_MB = 1024 * 1024;
-const PREFIX_PUBLIC = '/uploads/facilitati/';
-const DIRECTOR = path.join(env.uploadsDir, 'facilitati');
+const SUBDIRECTOR = 'facilitati';
+const DIRECTOR = path.join(env.uploadsDir, SUBDIRECTOR);
+
+/** Prefixul public sub care app.js serveste directorul UPLOADS_DIR. */
+export const UPLOADS_URL = '/api/v1/uploads';
+const PREFIX_PUBLIC = `${UPLOADS_URL}/${SUBDIRECTOR}/`;
 
 // Formatul se afla din primii octeti ai fisierului, nu din tipul declarat de
 // client, ca un fisier oarecare sa nu poata fi salvat cu extensie de imagine.
-const SEMNATURI = [
-  { ext: 'jpg', octeti: [[0, [0xff, 0xd8, 0xff]]] },
+const FORMATE = [
+  { ext: 'jpg', semnatura: [{ pozitie: 0, octeti: [0xff, 0xd8, 0xff] }] },
   {
     ext: 'png',
-    octeti: [[0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]]],
+    semnatura: [
+      {
+        pozitie: 0,
+        octeti: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+      },
+    ],
   },
   {
     ext: 'webp',
-    octeti: [
-      [0, [...Buffer.from('RIFF')]],
-      [8, [...Buffer.from('WEBP')]],
+    semnatura: [
+      { pozitie: 0, octeti: [...Buffer.from('RIFF')] },
+      { pozitie: 8, octeti: [...Buffer.from('WEBP')] },
     ],
   },
 ];
 
-const primireImagine = multer({
+// Erorile multer, ca AppError 400 cu codul si mesajul din documentul API.
+const ERORI_MULTER = {
+  LIMIT_FILE_SIZE: [
+    'IMAGINE_PREA_MARE',
+    `Imaginea poate avea cel mult ${MAX_IMAGINE_MB} MB.`,
+  ],
+  default: [
+    'IMAGINE_INVALIDA',
+    'Trimite o singura imagine, in campul "imagine".',
+  ],
+};
+
+const multerImagine = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_IMAGINE_MB * OCTETI_PE_MB, files: 1 },
 }).single('imagine');
@@ -45,26 +66,11 @@ const primireImagine = multer({
  * @param {import('express').Response} res
  * @param {import('express').NextFunction} next
  */
-export function incarcareImagine(req, res, next) {
-  primireImagine(req, res, (err) => {
-    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
-      next(
-        new AppError(
-          HTTP_BAD_REQUEST,
-          'IMAGINE_PREA_MARE',
-          `Imaginea poate avea cel mult ${MAX_IMAGINE_MB} MB.`,
-        ),
-      );
-      return;
-    }
+export function uploadImagine(req, res, next) {
+  multerImagine(req, res, (err) => {
     if (err instanceof multer.MulterError) {
-      next(
-        new AppError(
-          HTTP_BAD_REQUEST,
-          'IMAGINE_INVALIDA',
-          'Trimite o singura imagine, in campul "imagine".',
-        ),
-      );
+      const [cod, mesaj] = ERORI_MULTER[err.code] ?? ERORI_MULTER.default;
+      next(new AppError(HTTP_BAD_REQUEST, cod, mesaj));
       return;
     }
     next(err);
@@ -76,30 +82,30 @@ export function incarcareImagine(req, res, next) {
  * @param {Buffer} continut
  * @returns {string | undefined} `jpg`, `png`, `webp` sau undefined.
  */
-function detecteazaExtensia(continut) {
-  const potrivire = SEMNATURI.find(({ octeti }) =>
-    octeti.every(([start, asteptat]) =>
-      asteptat.every((octet, i) => continut[start + i] === octet),
+function detectExtensie(continut) {
+  const format = FORMATE.find(({ semnatura }) =>
+    semnatura.every(({ pozitie, octeti }) =>
+      octeti.every((octet, i) => continut[pozitie + i] === octet),
     ),
   );
-  return potrivire?.ext;
+  return format?.ext;
 }
 
 /**
- * Verifica fisierul primit si il scrie pe disc, cu un nume nou, aleator.
- * @param {{buffer: Buffer} | undefined} fisier `req.file` de la multer.
- * @returns {Promise<string>} Calea publica, de forma /uploads/facilitati/x.png.
+ * Verifica imaginea primita si o scrie pe disc, cu un nume nou, aleator.
+ * @param {Buffer | undefined} continut Continutul fisierului primit.
+ * @returns {Promise<string>} Calea publica a imaginii.
  * @throws {AppError} 400 daca fisierul lipseste sau nu e JPG, PNG ori WebP.
  */
-export async function salveazaImagine(fisier) {
-  if (!fisier) {
+export async function saveImagine(continut) {
+  if (!continut) {
     throw new AppError(
       HTTP_BAD_REQUEST,
       'IMAGINE_LIPSA',
       'Alege o imagine pentru facilitate.',
     );
   }
-  const ext = detecteazaExtensia(fisier.buffer);
+  const ext = detectExtensie(continut);
   if (!ext) {
     throw new AppError(
       HTTP_BAD_REQUEST,
@@ -109,7 +115,7 @@ export async function salveazaImagine(fisier) {
   }
   const nume = `${randomUUID()}.${ext}`;
   await mkdir(DIRECTOR, { recursive: true });
-  await writeFile(path.join(DIRECTOR, nume), fisier.buffer);
+  await writeFile(path.join(DIRECTOR, nume), continut);
   return `${PREFIX_PUBLIC}${nume}`;
 }
 
@@ -118,11 +124,10 @@ export async function salveazaImagine(fisier) {
  * @param {string | null} imagine Calea publica salvata in baza de date.
  * @returns {Promise<void>}
  */
-export async function stergeImagine(imagine) {
+export async function removeImagine(imagine) {
   if (!imagine?.startsWith(PREFIX_PUBLIC)) {
     return;
   }
   // basename: calea din baza nu poate iesi din DIRECTOR.
-  const nume = path.basename(imagine);
-  await rm(path.join(DIRECTOR, nume), { force: true });
+  await rm(path.join(DIRECTOR, path.basename(imagine)), { force: true });
 }

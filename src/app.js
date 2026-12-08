@@ -5,6 +5,7 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { evenimenteRouter } from './modules/evenimente/eveniment.routes.js';
+import { UPLOADS_URL } from './modules/facilitati/facilitate.imagine.js';
 import { facilitatiRouter } from './modules/facilitati/facilitate.routes.js';
 import { listaAsteptareRouter } from './modules/lista-asteptare/inscriere.routes.js';
 import { reguliAccesRouter } from './modules/reguli-acces/regula-acces.routes.js';
@@ -24,9 +25,8 @@ export function createApp() {
 
   app.use(cors({ origin: env.corsOrigin }));
   app.use(express.json());
-  // Imaginile incarcate (YT-110), in afara prefixului API: sunt fisiere, nu
-  // resurse REST.
-  app.use('/uploads', express.static(env.uploadsDir));
+  // Imaginile incarcate (YT-110), ca fisiere statice.
+  app.use(UPLOADS_URL, express.static(env.uploadsDir));
 
   app.get(`${API_PREFIX}/health`, (_req, res) => {
     res.json({ status: 'ok' });

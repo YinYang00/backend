@@ -72,5 +72,5 @@ export async function remove(req, res) {
  */
 export async function updateImagine(req, res) {
   const { id_facilitate: id } = matchedData(req, { locations: ['params'] });
-  res.json(await setImagineFacilitate(id, req.file));
+  res.json(await setImagineFacilitate(id, req.file?.buffer));
 }

@@ -5,7 +5,7 @@ import { doarAdministrator } from '../../middleware/doar-administrator.js';
 import { validate } from '../../middleware/validate.js';
 
 import * as controller from './facilitate.controller.js';
-import { incarcareImagine } from './facilitate.imagine.js';
+import { uploadImagine } from './facilitate.imagine.js';
 import { facilitateBodyRules, idParamRules } from './facilitate.validators.js';
 
 export const facilitatiRouter = Router();
@@ -40,7 +40,7 @@ facilitatiRouter.put(
   doarAdministrator,
   idParamRules,
   validate,
-  incarcareImagine,
+  uploadImagine,
   controller.updateImagine,
 );
 facilitatiRouter.delete(

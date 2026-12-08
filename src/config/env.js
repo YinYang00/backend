@@ -1,7 +1,7 @@
 // Toata configuratia vine din variabile de mediu (vezi .env.example).
-import 'dotenv/config';
-
 import path from 'node:path';
+
+import 'dotenv/config';
 
 const DEFAULT_PORT = 3000;
 const DEFAULT_DB_PORT = 5432;

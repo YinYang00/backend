@@ -4,7 +4,7 @@ import { ForeignKeyConstraintError, UniqueConstraintError } from 'sequelize';
 
 import { AppError } from '../../utils/app-error.js';
 
-import { salveazaImagine, stergeImagine } from './facilitate.imagine.js';
+import { removeImagine, saveImagine } from './facilitate.imagine.js';
 import { Facilitate } from './facilitate.model.js';
 
 const HTTP_NOT_FOUND = 404;
@@ -98,7 +98,6 @@ export async function removeFacilitate(id) {
   const facilitate = await findFacilitateById(id);
   try {
     await facilitate.destroy();
-    await stergeImagine(facilitate.imagine);
   } catch (err) {
     // Sloturile se sterg in cascada, dar rezervarile lor nu (ON DELETE
     // RESTRICT, migrarea 0004), ca sa nu se piarda istoricul.
@@ -111,27 +110,28 @@ export async function removeFacilitate(id) {
     }
     throw err;
   }
+  await removeImagine(facilitate.imagine);
 }
 
 /**
  * Pune imaginea primita pe facilitate. Daca facilitatea avea deja o imagine,
  * cea noua o inlocuieste, iar fisierul vechi se sterge.
  * @param {number} id
- * @param {{buffer: Buffer} | undefined} fisier `req.file` de la multer.
+ * @param {Buffer | undefined} continut Continutul fisierului primit.
  * @returns {Promise<Facilitate>}
  * @throws {AppError} 404 daca facilitatea nu exista, 400 daca fisierul
  *   lipseste sau nu e o imagine JPG, PNG ori WebP.
  */
-export async function setImagineFacilitate(id, fisier) {
+export async function setImagineFacilitate(id, continut) {
   const facilitate = await findFacilitateById(id);
   const imagineVeche = facilitate.imagine;
-  const imagineNoua = await salveazaImagine(fisier);
+  const imagineNoua = await saveImagine(continut);
   try {
     await facilitate.update({ imagine: imagineNoua });
   } catch (err) {
-    await stergeImagine(imagineNoua);
+    await removeImagine(imagineNoua);
     throw err;
   }
-  await stergeImagine(imagineVeche);
+  await removeImagine(imagineVeche);
   return facilitate;
 }

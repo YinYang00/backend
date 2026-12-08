@@ -32,7 +32,7 @@ const WEBP = Buffer.concat([
  * @param {boolean} [administrator]
  * @returns {Promise<string>}
  */
-async function createAntet(administrator = true) {
+async function createAntetAutorizare(administrator = true) {
   const { token } = await createUtilizatorAutentificat(
     administrator
       ? { categorie: 'PersonalAdministrativ', rol: 'Administrator' }
@@ -48,10 +48,10 @@ async function createAntet(administrator = true) {
  * @param {{filename?: string, contentType?: string}} [fisier]
  * @returns {Promise<import('supertest').Response>}
  */
-async function incarcaImagine(id, continut, fisier = {}) {
+async function uploadImagine(id, continut, fisier = {}) {
   return request(app)
     .put(`${URL}/${id}/imagine`)
-    .set('Authorization', await createAntet())
+    .set('Authorization', await createAntetAutorizare())
     .attach('imagine', continut, {
       filename: fisier.filename ?? 'teren.png',
       contentType: fisier.contentType ?? 'image/png',
@@ -74,7 +74,7 @@ describe('PUT /facilitati/:id_facilitate/imagine', () => {
 
     const res = await request(app)
       .put(`${URL}/${id}/imagine`)
-      .set('Authorization', await createAntet(false))
+      .set('Authorization', await createAntetAutorizare(false))
       .attach('imagine', PNG, 'teren.png');
 
     expect(res.status).toBe(403);
@@ -82,7 +82,7 @@ describe('PUT /facilitati/:id_facilitate/imagine', () => {
   });
 
   it('raspunde 404 pentru o facilitate inexistenta', async () => {
-    const res = await incarcaImagine(999, PNG);
+    const res = await uploadImagine(999, PNG);
 
     expect(res.status).toBe(404);
     expect(res.body.cod).toBe('FACILITATE_NEGASITA');
@@ -93,7 +93,7 @@ describe('PUT /facilitati/:id_facilitate/imagine', () => {
 
     const res = await request(app)
       .put(`${URL}/${id}/imagine`)
-      .set('Authorization', await createAntet());
+      .set('Authorization', await createAntetAutorizare());
 
     expect(res.status).toBe(400);
     expect(res.body.cod).toBe('IMAGINE_LIPSA');
@@ -103,18 +103,30 @@ describe('PUT /facilitati/:id_facilitate/imagine', () => {
     const { id_facilitate: id } = await Facilitate.create(TENIS);
 
     // Tipul declarat de client nu conteaza: se verifica continutul.
-    const res = await incarcaImagine(id, Buffer.from('nu sunt o imagine'));
+    const res = await uploadImagine(id, Buffer.from('nu sunt o imagine'));
 
     expect(res.status).toBe(400);
     expect(res.body.cod).toBe('IMAGINE_INVALIDA');
     expect((await Facilitate.findByPk(id)).imagine).toBeNull();
   });
 
+  it('raspunde 400 cand fisierul vine in alt camp decat imagine', async () => {
+    const { id_facilitate: id } = await Facilitate.create(TENIS);
+
+    const res = await request(app)
+      .put(`${URL}/${id}/imagine`)
+      .set('Authorization', await createAntetAutorizare())
+      .attach('fisier', PNG, 'teren.png');
+
+    expect(res.status).toBe(400);
+    expect(res.body.cod).toBe('IMAGINE_INVALIDA');
+  });
+
   it('raspunde 400 pentru o imagine mai mare de 5 MB', async () => {
     const { id_facilitate: id } = await Facilitate.create(TENIS);
     const mare = Buffer.concat([PNG, Buffer.alloc(MAX_IMAGINE)]);
 
-    const res = await incarcaImagine(id, mare);
+    const res = await uploadImagine(id, mare);
 
     expect(res.status).toBe(400);
     expect(res.body.cod).toBe('IMAGINE_PREA_MARE');
@@ -127,12 +139,12 @@ describe('PUT /facilitati/:id_facilitate/imagine', () => {
   ])('salveaza o imagine %s si o serveste public', async (_, continut, ext) => {
     const { id_facilitate: id } = await Facilitate.create(TENIS);
 
-    const res = await incarcaImagine(id, continut);
+    const res = await uploadImagine(id, continut);
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ ...TENIS, id_facilitate: id });
     expect(res.body.imagine).toMatch(
-      new RegExp(`^/uploads/facilitati/[\\w-]+\\.${ext}$`),
+      new RegExp(`^/api/v1/uploads/facilitati/[\\w-]+\\.${ext}$`),
     );
     const fisier = await request(app).get(res.body.imagine);
     expect(fisier.status).toBe(200);
@@ -143,9 +155,9 @@ describe('PUT /facilitati/:id_facilitate/imagine', () => {
 
   it('inlocuieste imaginea existenta si sterge fisierul vechi', async () => {
     const { id_facilitate: id } = await Facilitate.create(TENIS);
-    const prima = await incarcaImagine(id, PNG);
+    const prima = await uploadImagine(id, PNG);
 
-    const aDoua = await incarcaImagine(id, JPEG, {
+    const aDoua = await uploadImagine(id, JPEG, {
       filename: 'nou.jpg',
       contentType: 'image/jpeg',
     });
@@ -158,6 +170,16 @@ describe('PUT /facilitati/:id_facilitate/imagine', () => {
 });
 
 describe('imaginea in restul rutelor pentru facilitati', () => {
+  it('POST /facilitati creeaza facilitatea fara imagine', async () => {
+    const res = await request(app)
+      .post(URL)
+      .set('Authorization', await createAntetAutorizare())
+      .send({ ...TENIS, imagine: '/api/v1/uploads/facilitati/x.png' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.imagine).toBeNull();
+  });
+
   it('o facilitate fara imagine are imagine null', async () => {
     await Facilitate.create(TENIS);
 
@@ -168,11 +190,11 @@ describe('imaginea in restul rutelor pentru facilitati', () => {
 
   it('PUT /facilitati/:id_facilitate pastreaza imaginea', async () => {
     const { id_facilitate: id } = await Facilitate.create(TENIS);
-    const { body } = await incarcaImagine(id, PNG);
+    const { body } = await uploadImagine(id, PNG);
 
     const res = await request(app)
       .put(`${URL}/${id}`)
-      .set('Authorization', await createAntet())
+      .set('Authorization', await createAntetAutorizare())
       .send({ ...TENIS, locatie: 'Sala noua', imagine: null });
 
     expect(res.status).toBe(200);
@@ -181,11 +203,11 @@ describe('imaginea in restul rutelor pentru facilitati', () => {
 
   it('DELETE /facilitati/:id_facilitate sterge si fisierul imaginii', async () => {
     const { id_facilitate: id } = await Facilitate.create(TENIS);
-    const { body } = await incarcaImagine(id, PNG);
+    const { body } = await uploadImagine(id, PNG);
 
     const res = await request(app)
       .delete(`${URL}/${id}`)
-      .set('Authorization', await createAntet());
+      .set('Authorization', await createAntetAutorizare());
 
     expect(res.status).toBe(204);
     expect((await request(app).get(body.imagine)).status).toBe(404);
