@@ -5,6 +5,8 @@ import 'dotenv/config';
 
 const DEFAULT_PORT = 3000;
 const DEFAULT_DB_PORT = 5432;
+// Portul SMTP al Mailpit din docker-compose.yml.
+const DEFAULT_SMTP_PORT = 1025;
 // Termenul ofertei pentru un loc eliberat (YT-87): intre 30 si 60 de minute.
 const DEFAULT_OFERTA_MINUTE = 45;
 const MIN_OFERTA_MINUTE = 30;
@@ -41,6 +43,17 @@ export const env = {
   // Directorul in care se salveaza imaginile incarcate (YT-110), servit
   // public la /uploads. Relativ la directorul din care porneste serverul.
   uploadsDir: path.resolve(process.env.UPLOADS_DIR ?? 'uploads'),
+  // Serverul SMTP pentru e-mailuri (YT-90). Fara SMTP_HOST, e-mailurile se
+  // scriu in consola (src/config/email.js).
+  smtp: {
+    host: process.env.SMTP_HOST || undefined,
+    port: Number(process.env.SMTP_PORT || DEFAULT_SMTP_PORT),
+    user: process.env.SMTP_USER || undefined,
+    password: process.env.SMTP_PASSWORD ?? '',
+    from:
+      process.env.SMTP_FROM ||
+      'Campus Sports Booking USV <no-reply@campus-sports-booking.local>',
+  },
   db: {
     host: process.env.DB_HOST ?? 'localhost',
     port: Number(process.env.DB_PORT ?? DEFAULT_DB_PORT),

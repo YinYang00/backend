@@ -1,4 +1,5 @@
-# PostgreSQL 16 pentru dezvoltare si teste: `docker compose up -d`.
+# PostgreSQL 16 pentru dezvoltare si teste si Mailpit, serverul SMTP local
+# de test pentru e-mailuri (YT-90): `docker compose up -d`.
 # La prima pornire se creeaza baza de dezvoltare (POSTGRES_DB) si baza de test
 # (docker/postgres-init/). Valorile vin din .env, cu aceleasi valori implicite
 # pe care le scrie `npm run setup`.
@@ -19,6 +20,14 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+
+  # Primeste e-mailurile trimise de backend (SMTP pe 1025) si le arata pe
+  # http://localhost:8025, fara sa le trimita mai departe.
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - '1025:1025'
+      - '8025:8025'
 
 volumes:
   date-postgres:

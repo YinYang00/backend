@@ -49,6 +49,16 @@ export const Rezervare = sequelize.define(
       // Ora o pune PostgreSQL, ca la orice INSERT facut direct in SQL.
       defaultValue: sequelize.literal('CURRENT_TIMESTAMP'),
     },
+    // Cand s-a trimis reminderul pe e-mail de 24h, respectiv de 2h (YT-90,
+    // migrarea 0010); null daca nu s-a trimis inca.
+    reminder_24h_trimis: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    reminder_2h_trimis: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
   },
   {
     tableName: 'rezervare',
