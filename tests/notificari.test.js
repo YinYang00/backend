@@ -1,0 +1,230 @@
+// Notificarile in aplicatie (YT-89): create la confirmarea si anularea
+// rezervarii si la oferta de pe lista de asteptare, listate si marcate ca
+// citite de utilizatorul lor.
+import request from 'supertest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { createApp } from '../src/app.js';
+import { Facilitate } from '../src/modules/facilitati/facilitate.model.js';
+import { Slot } from '../src/modules/sloturi/slot.model.js';
+import { createUtilizatorAutentificat } from './setup/utilizator-autentificat.js';
+
+const app = createApp();
+const API = '/api/v1';
+const ORA_MS = 60 * 60 * 1000;
+const ISO_CU_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/;
+
+/**
+ * Creeaza direct in baza un teren si slotul lui din 11 martie 2099, de la
+ * 10:00 la 11:00, ora Romaniei.
+ * @param {{capacitate?: number}} [optiuni]
+ * @returns {Promise<Slot>}
+ */
+async function createSlot({ capacitate = 1 } = {}) {
+  const facilitate = await Facilitate.create({
+    denumire: 'Teren tenis',
+    tip: 'Sport cu racheta',
+    capacitate_maxima: capacitate,
+    locatie: 'Baza sportiva USV',
+  });
+  const inceput = new Date('2099-03-11T10:00:00+02:00');
+  return Slot.create({
+    id_facilitate: facilitate.id_facilitate,
+    ora_inceput: inceput,
+    ora_sfarsit: new Date(inceput.getTime() + ORA_MS),
+  });
+}
+
+/**
+ * Cerere autentificata catre API.
+ * @param {'get' | 'post' | 'patch'} metoda
+ * @param {string} cale
+ * @param {string} token
+ * @param {object} [corp]
+ * @returns {Promise<import('supertest').Response>}
+ */
+function cerere(metoda, cale, token, corp) {
+  const req = request(app)
+    [metoda](`${API}${cale}`)
+    .set('Authorization', `Bearer ${token}`);
+  return corp ? req.send(corp) : req;
+}
+
+describe('Notificarile la rezervare', () => {
+  it('rezervarea confirmata ii trimite utilizatorului o notificare Confirmare', async () => {
+    const slot = await createSlot();
+    const { token } = await createUtilizatorAutentificat();
+
+    await cerere('post', '/rezervari', token, { id_slot: slot.id_slot });
+    const res = await cerere('get', '/notificari', token);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      {
+        id_notificare: 1,
+        tip: 'Confirmare',
+        mesaj:
+          'Rezervarea la Teren tenis, 11 martie 10:00 - 11:00, a fost confirmata.',
+        data_trimiterii: expect.stringMatching(ISO_CU_OFFSET),
+        citita: false,
+      },
+    ]);
+  });
+
+  it('anularea facuta de administrator ii trimite proprietarului o notificare Anulare', async () => {
+    const slot = await createSlot();
+    const { token } = await createUtilizatorAutentificat();
+    const admin = await createUtilizatorAutentificat({ rol: 'Administrator' });
+    const rezervare = await cerere('post', '/rezervari', token, {
+      id_slot: slot.id_slot,
+    });
+
+    await cerere(
+      'post',
+      `/rezervari/${rezervare.body.id_rezervare}/anulare`,
+      admin.token,
+    );
+    const res = await cerere('get', '/notificari', token);
+
+    expect(res.body.map(({ tip, mesaj }) => ({ tip, mesaj }))).toEqual([
+      {
+        tip: 'Anulare',
+        mesaj:
+          'Rezervarea la Teren tenis, 11 martie 10:00 - 11:00, a fost anulata.',
+      },
+      {
+        tip: 'Confirmare',
+        mesaj:
+          'Rezervarea la Teren tenis, 11 martie 10:00 - 11:00, a fost confirmata.',
+      },
+    ]);
+  });
+});
+
+describe('Notificarile la lista de asteptare', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('oferta pentru locul eliberat ii trimite primului de pe lista o notificare LocEliberat', async () => {
+    // Doar Date e fals, ca termenul ofertei (45 de minute) sa fie cunoscut.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2099-03-10T10:00:00+02:00'));
+    const slot = await createSlot();
+    const titular = await createUtilizatorAutentificat();
+    const asteapta = await createUtilizatorAutentificat();
+    const rezervare = await cerere('post', '/rezervari', titular.token, {
+      id_slot: slot.id_slot,
+    });
+    await cerere('post', '/lista-asteptare', asteapta.token, {
+      id_slot: slot.id_slot,
+    });
+
+    await cerere(
+      'post',
+      `/rezervari/${rezervare.body.id_rezervare}/anulare`,
+      titular.token,
+    );
+    const res = await cerere('get', '/notificari', asteapta.token);
+
+    expect(res.body.map(({ tip, mesaj }) => ({ tip, mesaj }))).toEqual([
+      {
+        tip: 'LocEliberat',
+        mesaj:
+          'S-a eliberat un loc la Teren tenis, 11 martie 10:00 - 11:00. ' +
+          'Il poti accepta pana la 10 martie 10:45.',
+      },
+    ]);
+  });
+});
+
+describe('Citirea notificarilor', () => {
+  /**
+   * Un utilizator cu o rezervare, deci cu notificarea Confirmare cu id 1.
+   * @returns {Promise<{token: string}>}
+   */
+  async function createUtilizatorCuNotificare() {
+    const slot = await createSlot();
+    const { token } = await createUtilizatorAutentificat();
+    await cerere('post', '/rezervari', token, { id_slot: slot.id_slot });
+    return { token };
+  }
+
+  it('PATCH /notificari/:id_notificare/citita marcheaza notificarea ca citita', async () => {
+    const { token } = await createUtilizatorCuNotificare();
+
+    const res = await cerere('patch', '/notificari/1/citita', token);
+    const lista = await cerere('get', '/notificari', token);
+
+    expect(res.status).toBe(204);
+    expect(lista.body).toEqual([
+      expect.objectContaining({ id_notificare: 1, citita: true }),
+    ]);
+  });
+
+  it('notificarea altui utilizator primeste 404 NOTIFICARE_NEGASITA si ramane necitita', async () => {
+    const proprietar = await createUtilizatorCuNotificare();
+    const altul = await createUtilizatorAutentificat();
+
+    const res = await cerere('patch', '/notificari/1/citita', altul.token);
+    const listaAltului = await cerere('get', '/notificari', altul.token);
+    const listaProprietarului = await cerere(
+      'get',
+      '/notificari',
+      proprietar.token,
+    );
+
+    expect(res.status).toBe(404);
+    expect(res.body.cod).toBe('NOTIFICARE_NEGASITA');
+    expect(listaAltului.body).toEqual([]);
+    expect(listaProprietarului.body).toEqual([
+      expect.objectContaining({ id_notificare: 1, citita: false }),
+    ]);
+  });
+
+  it('PATCH /notificari/:id_notificare/citita cu un id care nu e numar pozitiv primeste 400', async () => {
+    const { token } = await createUtilizatorAutentificat();
+
+    const res = await cerere('patch', '/notificari/abc/citita', token);
+
+    expect(res.status).toBe(400);
+    expect(res.body.cod).toBe('DATE_INVALIDE');
+  });
+});
+
+describe('Lista notificarilor', () => {
+  it('GET /notificari fara token primeste 401', async () => {
+    const res = await request(app).get(`${API}/notificari`);
+
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /notificari?citita=false listeaza doar notificarile necitite', async () => {
+    const slot = await createSlot();
+    const { token } = await createUtilizatorAutentificat();
+    const rezervare = await cerere('post', '/rezervari', token, {
+      id_slot: slot.id_slot,
+    });
+    await cerere(
+      'post',
+      `/rezervari/${rezervare.body.id_rezervare}/anulare`,
+      token,
+    );
+    await cerere('patch', '/notificari/1/citita', token);
+
+    const necitite = await cerere('get', '/notificari?citita=false', token);
+    const citite = await cerere('get', '/notificari?citita=true', token);
+
+    expect(necitite.body.map(({ tip }) => tip)).toEqual(['Anulare']);
+    expect(citite.body.map(({ tip }) => tip)).toEqual(['Confirmare']);
+  });
+
+  it('GET /notificari cu citita care nu e true sau false primeste 400', async () => {
+    const { token } = await createUtilizatorAutentificat();
+
+    const res = await cerere('get', '/notificari?citita=poate', token);
+
+    expect(res.status).toBe(400);
+    expect(res.body.cod).toBe('DATE_INVALIDE');
+  });
+});

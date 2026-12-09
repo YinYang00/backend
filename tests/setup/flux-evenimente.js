@@ -22,11 +22,13 @@ const ORA_MS = 60 * 60 * 1000;
 
 /**
  * Deschide GET /evenimente pe serverul de la baseUrl si citeste
- * evenimentele pe rand, in ordinea in care sosesc. Comentariile (`: ...`) se sar.
+ * evenimentele pe rand, in ordinea in care sosesc. Comentariile (`: ...`) se
+ * sar, la fel ca evenimentele cu numele din ignorate.
  * @param {string} baseUrl
+ * @param {string[]} ignorate
  * @returns {Promise<ConexiuneEvenimente>}
  */
-async function openFlux(baseUrl) {
+async function openFlux(baseUrl, ignorate) {
   const res = await fetch(`${baseUrl}/evenimente`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
@@ -57,13 +59,17 @@ async function openFlux(baseUrl) {
   return {
     res,
     async nextEveniment() {
-      const campuri = Object.fromEntries(
-        (await nextBloc()).split('\n').map((linie) => {
-          const separator = linie.indexOf(': ');
-          return [linie.slice(0, separator), linie.slice(separator + 2)];
-        }),
-      );
-      return { event: campuri.event, data: JSON.parse(campuri.data) };
+      for (;;) {
+        const campuri = Object.fromEntries(
+          (await nextBloc()).split('\n').map((linie) => {
+            const separator = linie.indexOf(': ');
+            return [linie.slice(0, separator), linie.slice(separator + 2)];
+          }),
+        );
+        if (!ignorate.includes(campuri.event)) {
+          return { event: campuri.event, data: JSON.parse(campuri.data) };
+        }
+      }
     },
     close: () => reader.cancel(),
   };
@@ -92,11 +98,13 @@ export async function createSlot() {
 /**
  * Porneste serverul pentru testele fisierului si inchide dupa fiecare test
  * conexiunea deschisa de el.
+ * @param {{ignorate?: string[]}} [optiuni] evenimentele pe care fluxul le
+ *   sare, pentru testele care urmaresc doar alte evenimente
  * @returns {{openEvenimente: () => Promise<ConexiuneEvenimente>,
  *   sendCerere: (metoda: string, cale: string, token: string,
  *     corp?: object) => Promise<Response>}}
  */
-export function useServerEvenimente() {
+export function useServerEvenimente({ ignorate = [] } = {}) {
   let server;
   let baseUrl;
   let conexiune;
@@ -119,7 +127,7 @@ export function useServerEvenimente() {
 
   return {
     async openEvenimente() {
-      conexiune = await openFlux(baseUrl);
+      conexiune = await openFlux(baseUrl, ignorate);
       return conexiune;
     },
     /**

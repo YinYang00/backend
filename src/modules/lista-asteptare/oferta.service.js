@@ -6,6 +6,7 @@
 import { Op } from 'sequelize';
 
 import { env } from '../../config/env.js';
+import { notifyOferta } from '../notificari/notificare.service.js';
 import { Rezervare, STARI_ACTIVE } from '../rezervari/rezervare.model.js';
 
 import { Inscriere } from './inscriere.model.js';
@@ -81,6 +82,9 @@ export async function createOferte(slot, transaction) {
       transaction,
     },
   );
+  for (const rand of inscrieri) {
+    await notifyOferta(rand.id_utilizator, slot, expirare, transaction);
+  }
   return inscrieri.map((rand) => ({
     id_inscriere: rand.id_inscriere,
     id_slot: slot.id_slot,

@@ -84,3 +84,14 @@ export function publishOferte(oferte) {
 export function publishListaActualizata(idSlot) {
   sendEveniment('lista-actualizata', { id_slot: idSlot });
 }
+
+/**
+ * Anunta o notificare noua, cu evenimentul notificare-noua. Evenimentul nu
+ * spune cui e notificarea si nici ce contine: fluxul e public, iar interfata
+ * reincarca GET /notificari, care intoarce doar notificarile proprii (YT-89).
+ * @param {number} idNotificare
+ * @returns {void}
+ */
+export function publishNotificareNoua(idNotificare) {
+  sendEveniment('notificare-noua', { id_notificare: idNotificare });
+}

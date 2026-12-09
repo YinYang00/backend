@@ -157,6 +157,23 @@ Răspunsul conține `id_rezervare`, `stare_rezervare` (`Confirmata`), `cod_qr` (
 - `409 REZERVARE_INACTIVA`: rezervarea este deja `Anulata` sau `Neonorata` (se verifică prima).
 - `409 ANULARE_TARZIE`: slotul a început deja.
 
+## API – Notificări
+
+| Metodă  | Rută                                       | Acces        | Răspuns                                    |
+| ------- | ------------------------------------------ | ------------ | ------------------------------------------ |
+| `GET`   | `/api/v1/notificari`                       | autentificat | `200` notificările proprii / `400` / `401` |
+| `PATCH` | `/api/v1/notificari/:id_notificare/citita` | autentificat | `204` / `400` / `401` / `404`              |
+
+Notificările se creează în tranzacția schimbării pe care o anunță, deci există doar dacă schimbarea s-a salvat:
+
+- `Confirmare`, pentru proprietar, la fiecare rezervare nouă (directă sau din oferta de pe lista de așteptare);
+- `Anulare`, pentru proprietar, la anularea rezervării, și când anulează un administrator;
+- `LocEliberat`, pentru cel care primește oferta unui loc eliberat (la anulare, retragere sau expirarea ofertei anterioare), cu termenul până la care o poate accepta.
+
+Mesajul are facilitatea și intervalul slotului în ora României, de exemplu `Rezervarea la Teren tenis, 11 martie 10:00 - 11:00, a fost confirmata.` Tipurile `Reminder` și `Mentenanta` există în baza de date, dar notificările lor vin cu tichetele lor.
+
+`GET /notificari` întoarce doar notificările utilizatorului curent, cele mai noi primele: `id_notificare`, `tip`, `mesaj`, `data_trimiterii` (ISO 8601 cu offset) și `citita`. `?citita=false` (sau `true`) le păstrează doar pe cele necitite (sau citite); altă valoare primește `400 DATE_INVALIDE`. `PATCH /notificari/:id_notificare/citita` marchează notificarea ca citită (o notificare deja citită rămâne citită); notificarea altui utilizator primește `404 NOTIFICARE_NEGASITA`, la fel ca una inexistentă.
+
 ## API – Evenimente
 
 | Metodă | Rută                 | Acces  | Răspuns                                 |
@@ -175,6 +192,13 @@ Evenimentul `lista-actualizata` anunță că pozițiile de pe lista de așteptar
 ```text
 event: lista-actualizata
 data: {"id_slot":15}
+```
+
+Evenimentul `notificare-noua` anunță o notificare nouă, după ce tranzacția care a creat-o s-a încheiat. Fluxul e public, deci evenimentul nu spune cui e notificarea și nici ce conține: interfața reîncarcă `GET /notificari`, care întoarce doar notificările proprii.
+
+```text
+event: notificare-noua
+data: {"id_notificare":7}
 ```
 
 Lista conexiunilor e în memorie, deci evenimentele ajung doar la clienții aceluiași proces de server.

@@ -12,6 +12,7 @@ import {
   countLocuriOferite,
   createOferte,
 } from '../lista-asteptare/oferta.service.js';
+import { notifyRezervare } from '../notificari/notificare.service.js';
 
 import { assertLimiteAcces } from './limite-acces.service.js';
 import { Rezervare, STARE_ANULATA, STARI_ACTIVE } from './rezervare.model.js';
@@ -297,6 +298,7 @@ export async function insertRezervare(
       },
       { transaction },
     );
+    await notifyRezervare('Confirmare', idUtilizator, slot, transaction);
     return toRezervarePublica(rezervare, slot);
   } catch (err) {
     // Baza de date refuza o rezervare suprapusa cu alta rezervare activa a
@@ -385,6 +387,8 @@ export async function cancelRezervare(idRezervare, utilizator) {
       { stare_rezervare: STARE_ANULATA },
       { where: { id_rezervare: idRezervare }, transaction },
     );
+    // Anunta proprietarul, si cand anuleaza un administrator.
+    await notifyRezervare('Anulare', rand.id_utilizator, rand, transaction);
     return {
       rezervare: toRezervarePublica(
         { ...rand, stare_rezervare: STARE_ANULATA },

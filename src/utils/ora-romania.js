@@ -49,3 +49,53 @@ export function toIsoRomania(moment) {
   const data = `${parti.year}-${parti.month}-${parti.day}`;
   return `${data}T${parti.hour}:${parti.minute}:${parti.second}${offset}`;
 }
+
+// Ziua, luna si ora in romana, pentru mesajele citite de utilizator.
+const FORMATTER_MESAJ = new Intl.DateTimeFormat('ro-RO', {
+  timeZone: FUS_ORAR,
+  day: 'numeric',
+  month: 'long',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * Partile unui moment in ora Romaniei, pentru un mesaj.
+ * @param {Date} moment
+ * @returns {{zi: string, ora: string}} De exemplu
+ *   `{zi: '11 martie', ora: '10:00'}`.
+ */
+function getPartiMesaj(moment) {
+  const parti = Object.fromEntries(
+    FORMATTER_MESAJ.formatToParts(moment).map(({ type, value }) => [
+      type,
+      value,
+    ]),
+  );
+  return {
+    zi: `${parti.day} ${parti.month}`,
+    ora: `${parti.hour}:${parti.minute}`,
+  };
+}
+
+/**
+ * Scrie un moment in ora Romaniei, pentru un mesaj catre utilizator.
+ * @param {Date} moment
+ * @returns {string} De exemplu `11 martie 10:00`.
+ */
+export function formatMomentRomania(moment) {
+  const { zi, ora } = getPartiMesaj(moment);
+  return `${zi} ${ora}`;
+}
+
+/**
+ * Scrie intervalul unui slot in ora Romaniei, pentru un mesaj catre
+ * utilizator. Sloturile incep si se termina in aceeasi zi.
+ * @param {Date} inceput
+ * @param {Date} sfarsit
+ * @returns {string} De exemplu `11 martie 10:00 - 11:00`.
+ */
+export function formatIntervalRomania(inceput, sfarsit) {
+  return `${formatMomentRomania(inceput)} - ${getPartiMesaj(sfarsit).ora}`;
+}
