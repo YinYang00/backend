@@ -22,16 +22,19 @@ const REMINDERE = [
 ];
 
 /**
- * Interogarea care marcheaza reminderul ca trimis pentru rezervarile
- * confirmate al caror slot incepe intre `panaLaOre` si `ore` ore de acum si
- * le intoarce datele pentru e-mail. Reminderul e cuvenit doar daca rezervarea exista deja
- * la momentul lui: o rezervare facuta cu 5 ore inainte nu primeste reminderul
- * de 24h.
+ * Marcheaza reminderul ca trimis, intr-o singura interogare, pentru
+ * rezervarile confirmate al caror slot incepe intre `panaLaOre` si `ore` ore
+ * de acum, si le intoarce datele pentru e-mail. Reminderul e cuvenit doar
+ * daca rezervarea exista deja la momentul lui: o rezervare facuta cu 5 ore
+ * inainte nu primeste reminderul de 24h. Doar starea Confirmata primeste
+ * reminder: cine si-a confirmat deja prezenta e la facilitate.
  * @param {{coloana: string, ore: number, panaLaOre: number}} reminder
- * @returns {string}
+ * @param {Date} acum
+ * @returns {Promise<RezervareReminder[]>}
  */
-function getSqlRevendica({ coloana, ore, panaLaOre }) {
-  return `
+function claimRemindere({ coloana, ore, panaLaOre }, acum) {
+  return sequelize.query(
+    `
     UPDATE rezervare r
     SET ${coloana} = :acum
     FROM slot s, facilitate f, utilizator u
@@ -45,7 +48,9 @@ function getSqlRevendica({ coloana, ore, panaLaOre }) {
       AND r.data_crearii < s.ora_inceput - INTERVAL '${ore} hours'
     RETURNING r.id_rezervare, u.email, u.nume, f.denumire, f.locatie,
       s.ora_inceput, s.ora_sfarsit
-  `;
+    `,
+    { replacements: { acum }, type: QueryTypes.SELECT },
+  );
 }
 
 /**
@@ -86,10 +91,21 @@ async function sendEmail(transport, coloana, rezervare) {
         'se reincearca la rularea urmatoare:',
       eroare,
     );
-    await sequelize.query(
-      `UPDATE rezervare SET ${coloana} = NULL WHERE id_rezervare = :id`,
-      { replacements: { id: rezervare.id_rezervare } },
-    );
+    // Daca nici marcajul nu se poate sterge (de exemplu baza e oprita),
+    // reminderul ramane marcat si nu mai pleaca, dar celelalte rezervari
+    // revendicate primesc in continuare e-mailul.
+    await sequelize
+      .query(
+        `UPDATE rezervare SET ${coloana} = NULL WHERE id_rezervare = :id`,
+        { replacements: { id: rezervare.id_rezervare } },
+      )
+      .catch((eroareMarcaj) => {
+        console.error(
+          `Marcajul reminderului rezervarii ${rezervare.id_rezervare} ` +
+            'nu s-a putut sterge; reminderul nu se mai reincearca:',
+          eroareMarcaj,
+        );
+      });
   }
 }
 
@@ -103,10 +119,7 @@ async function sendEmail(transport, coloana, rezervare) {
 export async function sendRemindere(transport) {
   const acum = new Date();
   for (const reminder of REMINDERE) {
-    const rezervari = await sequelize.query(getSqlRevendica(reminder), {
-      replacements: { acum },
-      type: QueryTypes.SELECT,
-    });
+    const rezervari = await claimRemindere(reminder, acum);
     for (const rezervare of rezervari) {
       await sendEmail(transport, reminder.coloana, rezervare);
     }

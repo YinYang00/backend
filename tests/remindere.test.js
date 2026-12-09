@@ -20,22 +20,38 @@ const ORA_MS = 60 * MINUT_MS;
 const INCEPUT_SLOT = new Date('2099-03-11T10:00:00+02:00');
 
 /**
- * Un transport Nodemailer care nu trimite nimic: pastreaza mesajele in
- * memorie, in ordinea trimiterii.
+ * Un transport Nodemailer care nu se conecteaza nicaieri: fiecare e-mail
+ * ajunge la functia send.
+ * @param {(mail: {data: object},
+ *   callback: (eroare: Error | null, info?: object) => void) => void} send
+ * @returns {import('nodemailer').Transporter}
+ */
+function createTransportFals(send) {
+  return nodemailer.createTransport({ name: 'test', version: '1', send });
+}
+
+/**
+ * Un transport care pastreaza e-mailurile in memorie, in ordinea trimiterii.
  * @returns {{transport: import('nodemailer').Transporter,
  *   trimise: object[]}}
  */
 function createTransportTest() {
   const trimise = [];
-  const transport = nodemailer.createTransport({
-    name: 'test',
-    version: '1',
-    send(mail, callback) {
-      trimise.push(mail.data);
-      callback(null, { messageId: `test-${trimise.length}` });
-    },
+  const transport = createTransportFals((mail, callback) => {
+    trimise.push(mail.data);
+    callback(null, { messageId: `test-${trimise.length}` });
   });
   return { transport, trimise };
+}
+
+/**
+ * Momentul cu `ms` inainte de inceputul slotului testelor, plus un minut, ca
+ * momentul reminderului sa fi trecut deja.
+ * @param {number} ms
+ * @returns {Date}
+ */
+function inainteDeSlot(ms) {
+  return new Date(INCEPUT_SLOT.getTime() - ms + MINUT_MS);
 }
 
 /**
@@ -97,10 +113,7 @@ describe('Reminderele pe e-mail', () => {
     await rezerva(token, slot.id_slot);
     const { transport, trimise } = createTransportTest();
 
-    await runJobLa(
-      new Date(INCEPUT_SLOT.getTime() - 24 * ORA_MS + MINUT_MS),
-      transport,
-    );
+    await runJobLa(inainteDeSlot(24 * ORA_MS), transport);
 
     expect(trimise).toEqual([
       expect.objectContaining({
@@ -123,13 +136,23 @@ describe('Reminderele pe e-mail', () => {
 
     // Doua rulari dupa momentul de 24h, apoi doua dupa momentul de 2h.
     for (const inainte of [24 * ORA_MS, 23 * ORA_MS, 2 * ORA_MS, ORA_MS]) {
-      await runJobLa(
-        new Date(INCEPUT_SLOT.getTime() - inainte + MINUT_MS),
-        transport,
-      );
+      await runJobLa(inainteDeSlot(inainte), transport);
     }
 
     expect(trimise).toHaveLength(2);
+  });
+
+  it('doua rulari simultane trimit reminderul o singura data', async () => {
+    const slot = await createSlot();
+    const { token } = await createUtilizatorAutentificat();
+    await rezerva(token, slot.id_slot);
+    const { transport, trimise } = createTransportTest();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(inainteDeSlot(24 * ORA_MS));
+
+    await Promise.all([sendRemindere(transport), sendRemindere(transport)]);
+
+    expect(trimise).toHaveLength(1);
   });
 
   it('rezervarea anulata nu primeste niciun reminder', async () => {
@@ -142,10 +165,7 @@ describe('Reminderele pe e-mail', () => {
     const { transport, trimise } = createTransportTest();
 
     for (const inainte of [24 * ORA_MS, 2 * ORA_MS]) {
-      await runJobLa(
-        new Date(INCEPUT_SLOT.getTime() - inainte + MINUT_MS),
-        transport,
-      );
+      await runJobLa(inainteDeSlot(inainte), transport);
     }
 
     expect(trimise).toEqual([]);
@@ -178,7 +198,7 @@ describe('Reminderele pe e-mail', () => {
     const { transport, trimise } = createTransportTest();
 
     // Job-ul n-a rulat deloc intre 24h si 2h inainte (serverul era oprit).
-    await runJobLa(new Date(INCEPUT_SLOT.getTime() - ORA_MS), transport);
+    await runJobLa(inainteDeSlot(ORA_MS), transport);
 
     expect(trimise).toHaveLength(1);
   });
@@ -188,15 +208,11 @@ describe('Reminderele pe e-mail', () => {
     const slot = await createSlot();
     const { token } = await createUtilizatorAutentificat();
     await rezerva(token, slot.id_slot);
-    const serverOprit = nodemailer.createTransport({
-      name: 'oprit',
-      version: '1',
-      send(mail, callback) {
-        callback(new Error('connect ECONNREFUSED 127.0.0.1:1025'));
-      },
+    const serverOprit = createTransportFals((mail, callback) => {
+      callback(new Error('connect ECONNREFUSED 127.0.0.1:1025'));
     });
     const { transport, trimise } = createTransportTest();
-    const moment = new Date(INCEPUT_SLOT.getTime() - 24 * ORA_MS + MINUT_MS);
+    const moment = inainteDeSlot(24 * ORA_MS);
 
     await runJobLa(moment, serverOprit);
     await runJobLa(new Date(moment.getTime() + MINUT_MS), transport);

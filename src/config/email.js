@@ -34,13 +34,20 @@ function createTransportConsola() {
  */
 export function createTransportEmail() {
   const { host, port, user, password, from } = env.smtp;
-  const optiuni = host
-    ? {
-        host,
-        port,
-        secure: port === PORT_SMTPS,
-        ...(user && { auth: { user, pass: password } }),
-      }
-    : createTransportConsola();
-  return nodemailer.createTransport(optiuni, { from });
+  if (!host) {
+    console.warn(
+      'SMTP_HOST lipseste din .env: e-mailurile se scriu in consola, ' +
+        'nu se trimit.',
+    );
+    return nodemailer.createTransport(createTransportConsola(), { from });
+  }
+  return nodemailer.createTransport(
+    {
+      host,
+      port,
+      secure: port === PORT_SMTPS,
+      ...(user && { auth: { user, pass: password } }),
+    },
+    { from },
+  );
 }
