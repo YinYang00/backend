@@ -170,6 +170,13 @@ event: slot-actualizat
 data: {"id_slot":15,"id_facilitate":5,"stare":"Liber","locuri_libere":1}
 ```
 
+Evenimentul `lista-actualizata` anunță că pozițiile de pe lista de așteptare a unui slot s-au schimbat: cineva din față s-a retras, a acceptat oferta sau i-a expirat oferta. Nu spune cine s-a mutat; interfața reîncarcă `GET /lista-asteptare` dacă are o înscriere pe acel slot. Nu se trimite când nicio poziție nu s-a schimbat (de exemplu, când pleacă ultimul de pe listă).
+
+```text
+event: lista-actualizata
+data: {"id_slot":15}
+```
+
 Lista conexiunilor e în memorie, deci evenimentele ajung doar la clienții aceluiași proces de server.
 
 ## Teste

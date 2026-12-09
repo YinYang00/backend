@@ -92,7 +92,7 @@ export async function createOferte(slot, transaction) {
  * Sterge inscrierea, iar cei din spatele ei urca un loc pe lista.
  * @param {{id_inscriere: number, id_slot: number, pozitie: number}} inscriere
  * @param {import('sequelize').Transaction} transaction
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} true daca cineva a urcat pe lista
  */
 export async function deleteInscriere(inscriere, transaction) {
   await Inscriere.destroy({
@@ -101,13 +101,17 @@ export async function deleteInscriere(inscriere, transaction) {
   });
   // Constrangerea UNIQUE (id_slot, pozitie) e DEFERRABLE (migrarea 0007),
   // deci se verifica la sfarsitul UPDATE-ului, nu rand cu rand.
-  await Inscriere.decrement('pozitie', {
-    where: {
-      id_slot: inscriere.id_slot,
-      pozitie: { [Op.gt]: inscriere.pozitie },
+  const [randuriMutate] = await Inscriere.update(
+    { pozitie: Inscriere.sequelize.literal('pozitie - 1') },
+    {
+      where: {
+        id_slot: inscriere.id_slot,
+        pozitie: { [Op.gt]: inscriere.pozitie },
+      },
+      transaction,
     },
-    transaction,
-  });
+  );
+  return randuriMutate > 0;
 }
 
 /**
@@ -128,7 +132,8 @@ export async function deleteInscrieriSlot(idSlot, transaction) {
  * eliberate urmatorilor.
  * @param {import('../rezervari/rezervare.service.js').SlotBlocat} slot
  * @param {import('sequelize').Transaction} transaction
- * @returns {Promise<OfertaNoua[]>}
+ * @returns {Promise<{oferte: OfertaNoua[], listaSchimbata: boolean}>}
+ *   ofertele noi si daca cineva a urcat pe lista
  */
 export async function expireOferte(slot, transaction) {
   // De la coada spre inceput, ca stergerea uneia sa nu mute pozitiile
@@ -141,8 +146,11 @@ export async function expireOferte(slot, transaction) {
     order: [['pozitie', 'DESC']],
     transaction,
   });
+  let listaSchimbata = false;
   for (const inscriere of expirate) {
-    await deleteInscriere(inscriere, transaction);
+    if (await deleteInscriere(inscriere, transaction)) {
+      listaSchimbata = true;
+    }
   }
-  return createOferte(slot, transaction);
+  return { oferte: await createOferte(slot, transaction), listaSchimbata };
 }

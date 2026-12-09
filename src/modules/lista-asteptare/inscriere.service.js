@@ -6,6 +6,7 @@ import { sequelize } from '../../config/database.js';
 import { AppError } from '../../utils/app-error.js';
 import { toIsoRomania } from '../../utils/ora-romania.js';
 import {
+  publishListaActualizata,
   publishOferte,
   publishSlotActualizat,
 } from '../evenimente/eveniment.service.js';
@@ -189,6 +190,22 @@ export async function createInscriere(idUtilizator, idSlot) {
 }
 
 /**
+ * Anunta pe fluxul de evenimente rezultatul expirarii ofertelor unui slot:
+ * ofertele noi, starea slotului si, daca cineva a urcat, lista schimbata.
+ * @param {number} idSlot
+ * @param {{oferte: import('./oferta.service.js').OfertaNoua[],
+ *   listaSchimbata: boolean}} expirare rezultatul lui expireOferte
+ * @returns {Promise<void>}
+ */
+async function publishExpirare(idSlot, { oferte, listaSchimbata }) {
+  publishOferte(oferte);
+  await publishSlotActualizat(idSlot);
+  if (listaSchimbata) {
+    publishListaActualizata(idSlot);
+  }
+}
+
+/**
  * Trece ofertele expirate la urmatorii de pe liste, pe toate sloturile, si le
  * anunta pe fluxul de evenimente. Ruleaza periodic din server.js si inaintea
  * cererilor care depind de oferte, ca expirarea sa nu astepte timerul.
@@ -203,11 +220,10 @@ export async function processOferteExpirate() {
     raw: true,
   });
   for (const { id_slot: idSlot } of sloturi) {
-    const oferte = await sequelize.transaction(async (transaction) =>
+    const expirare = await sequelize.transaction(async (transaction) =>
       expireOferte(await findSlotBlocat(idSlot, transaction), transaction),
     );
-    publishOferte(oferte);
-    await publishSlotActualizat(idSlot);
+    await publishExpirare(idSlot, expirare);
   }
 }
 
@@ -292,24 +308,28 @@ async function findInscriereBlocata(idInscriere, idUtilizator, transaction) {
  * @throws {AppError} 404 daca inscrierea nu exista sau e a altui utilizator.
  */
 export async function removeInscriere(idInscriere, idUtilizator) {
-  const { idSlot, oferte } = await sequelize.transaction(
+  const { idSlot, oferte, listaSchimbata } = await sequelize.transaction(
     async (transaction) => {
       const { inscriere, slot } = await findInscriereBlocata(
         idInscriere,
         idUtilizator,
         transaction,
       );
-      await deleteInscriere(inscriere, transaction);
+      const listaSchimbata = await deleteInscriere(inscriere, transaction);
       // Daca pleca cu o oferta activa, locul ei trece la urmatorul.
       return {
         idSlot: slot.id_slot,
         oferte: await createOferte(slot, transaction),
+        listaSchimbata,
       };
     },
   );
   if (oferte.length > 0) {
     publishOferte(oferte);
     await publishSlotActualizat(idSlot);
+  }
+  if (listaSchimbata) {
+    publishListaActualizata(idSlot);
   }
 }
 
@@ -341,7 +361,7 @@ export async function acceptOferta(idInscriere, idUtilizator) {
       );
     }
     if (inscriere.expirare_oferta <= new Date()) {
-      return { slot, oferte: await expireOferte(slot, transaction) };
+      return { slot, ...(await expireOferte(slot, transaction)) };
     }
     const rezervare = await insertRezervare(
       slot,
@@ -349,18 +369,20 @@ export async function acceptOferta(idInscriere, idUtilizator) {
       transaction,
       idInscriere,
     );
-    await deleteInscriere(inscriere, transaction);
-    return { rezervare };
+    const listaSchimbata = await deleteInscriere(inscriere, transaction);
+    return { slot, rezervare, listaSchimbata };
   });
   if (!rezultat.rezervare) {
     // Expirarea s-a salvat, deci urmatorul afla de oferta lui inainte de 410.
-    publishOferte(rezultat.oferte);
-    await publishSlotActualizat(rezultat.slot.id_slot);
+    await publishExpirare(rezultat.slot.id_slot, rezultat);
     throw new AppError(
       HTTP_GONE,
       'OFERTA_EXPIRATA',
       'Oferta a expirat si a trecut la urmatorul utilizator.',
     );
+  }
+  if (rezultat.listaSchimbata) {
+    publishListaActualizata(rezultat.slot.id_slot);
   }
   return rezultat.rezervare;
 }
