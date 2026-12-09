@@ -11,23 +11,28 @@ const DEFAULT_SMTP_PORT = 1025;
 const DEFAULT_OFERTA_MINUTE = 45;
 const MIN_OFERTA_MINUTE = 30;
 const MAX_OFERTA_MINUTE = 60;
+// Fereastra de check-in (YT-92): de la CHECK_IN_MINUTE_INAINTE minute inainte
+// de inceputul slotului pana la CHECK_IN_MINUTE_DUPA minute dupa el.
+const DEFAULT_CHECK_IN_MINUTE_INAINTE = 10;
+const DEFAULT_CHECK_IN_MINUTE_DUPA = 15;
+const MAX_CHECK_IN_MINUTE = 60;
 
 /**
- * Citeste OFERTA_MINUTE si opreste pornirea daca valoarea e in afara
- * intervalului permis, ca o greseala in .env sa nu treaca neobservata.
+ * Citeste un numar de minute din mediu si opreste pornirea daca valoarea e in
+ * afara intervalului permis, ca o greseala in .env sa nu treaca neobservata.
+ * @param {string} nume variabila de mediu
+ * @param {number} implicit valoarea cand variabila lipseste
+ * @param {number} min
+ * @param {number} max
  * @returns {number}
- * @throws {Error} daca valoarea nu e un numar intreg intre 30 si 60.
+ * @throws {Error} daca valoarea nu e un numar intreg intre min si max.
  */
-function readOfertaMinute() {
-  const minute = Number(process.env.OFERTA_MINUTE ?? DEFAULT_OFERTA_MINUTE);
-  if (
-    !Number.isInteger(minute) ||
-    minute < MIN_OFERTA_MINUTE ||
-    minute > MAX_OFERTA_MINUTE
-  ) {
+function readMinute(nume, implicit, min, max) {
+  const minute = Number(process.env[nume] ?? implicit);
+  if (!Number.isInteger(minute) || minute < min || minute > max) {
     throw new Error(
-      `OFERTA_MINUTE trebuie sa fie intre ${MIN_OFERTA_MINUTE} si ` +
-        `${MAX_OFERTA_MINUTE} (acum: ${process.env.OFERTA_MINUTE}).`,
+      `${nume} trebuie sa fie intre ${min} si ${max} ` +
+        `(acum: ${process.env[nume]}).`,
     );
   }
   return minute;
@@ -39,7 +44,26 @@ export const env = {
   // Fara valoare implicita: un secret scris in cod ar permite oricui sa
   // semneze tokenuri valide.
   jwtSecret: process.env.JWT_SECRET,
-  ofertaMinute: readOfertaMinute(),
+  ofertaMinute: readMinute(
+    'OFERTA_MINUTE',
+    DEFAULT_OFERTA_MINUTE,
+    MIN_OFERTA_MINUTE,
+    MAX_OFERTA_MINUTE,
+  ),
+  checkIn: {
+    minuteInainte: readMinute(
+      'CHECK_IN_MINUTE_INAINTE',
+      DEFAULT_CHECK_IN_MINUTE_INAINTE,
+      0,
+      MAX_CHECK_IN_MINUTE,
+    ),
+    minuteDupa: readMinute(
+      'CHECK_IN_MINUTE_DUPA',
+      DEFAULT_CHECK_IN_MINUTE_DUPA,
+      0,
+      MAX_CHECK_IN_MINUTE,
+    ),
+  },
   // Directorul in care se salveaza imaginile incarcate (YT-110), servit
   // public la /uploads. Relativ la directorul din care porneste serverul.
   uploadsDir: path.resolve(process.env.UPLOADS_DIR ?? 'uploads'),

@@ -8,6 +8,7 @@ import {
 } from '../evenimente/eveniment.service.js';
 import { processOferteExpirate } from '../lista-asteptare/inscriere.service.js';
 
+import { checkInRezervare } from './check-in.service.js';
 import {
   cancelRezervare,
   createRezervare,
@@ -68,4 +69,17 @@ export async function cancel(req, res) {
   await publishSlotActualizat(rezervare.slot.id_slot);
   publishOferte(oferte);
   res.json(rezervare);
+}
+
+/**
+ * POST /rezervari/:id_rezervare/check-in
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
+export async function checkIn(req, res) {
+  const { id_rezervare: idRezervare } = matchedData(req, {
+    locations: ['params'],
+  });
+  const { cod_qr: codQr } = matchedData(req, { locations: ['body'] });
+  res.json(await checkInRezervare(idRezervare, codQr, req.utilizator));
 }

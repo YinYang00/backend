@@ -14,6 +14,9 @@ export const STARI_REZERVARE = [
 /** Starea unei rezervari anulate, care nu mai ocupa loc (GLOSSARY.md, „Anulare”). */
 export const STARE_ANULATA = 'Anulata';
 
+/** Starea unei rezervari cu prezenta confirmata la check-in (YT-92). */
+export const STARE_PREZENTA_CONFIRMATA = 'PrezentaConfirmata';
+
 /** Starile in care o rezervare ocupa un loc (GLOSSARY.md, „Rezervare activa”). */
 export const STARI_ACTIVE = ['Confirmata', 'PrezentaConfirmata'];
 

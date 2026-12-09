@@ -205,8 +205,22 @@ function toRezervareListata(rezervare, slot) {
  * @param {SlotBlocat | RandRezervare} slot
  * @returns {RezervarePublica}
  */
-function toRezervarePublica(rezervare, slot) {
+export function toRezervarePublica(rezervare, slot) {
   return { ...toRezervareListata(rezervare, slot), cod_qr: rezervare.cod_qr };
+}
+
+/**
+ * Eroarea pentru o rezervare care nu exista sau pe care utilizatorul curent
+ * nu are voie sa o vada; raspunsul e acelasi, ca sa nu se afle ca exista.
+ * @param {number} idRezervare
+ * @returns {AppError}
+ */
+export function createEroareRezervareNegasita(idRezervare) {
+  return new AppError(
+    HTTP_NOT_FOUND,
+    'REZERVARE_NEGASITA',
+    `Rezervarea cu id ${idRezervare} nu exista.`,
+  );
 }
 
 /**
@@ -225,11 +239,7 @@ function assertRezervareVizibila(rand, idRezervare, utilizator) {
     (utilizator.rol === ROL_ADMINISTRATOR ||
       rand.id_utilizator === utilizator.id_utilizator);
   if (!vizibila) {
-    throw new AppError(
-      HTTP_NOT_FOUND,
-      'REZERVARE_NEGASITA',
-      `Rezervarea cu id ${idRezervare} nu exista.`,
-    );
+    throw createEroareRezervareNegasita(idRezervare);
   }
 }
 
@@ -348,6 +358,17 @@ async function findRandRezervare(idRezervare, transaction, blocare = '') {
 }
 
 /**
+ * Rezervarea, cu slotul si facilitatea ei, cu randul rezervarii blocat pana
+ * la sfarsitul tranzactiei.
+ * @param {number} idRezervare
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<RandRezervare | undefined>}
+ */
+export function findRandRezervareBlocata(idRezervare, transaction) {
+  return findRandRezervare(idRezervare, transaction, 'FOR UPDATE OF r');
+}
+
+/**
  * Anuleaza o rezervare: trece in starea Anulata, proprietarul primeste
  * notificarea Anulare si locul ei se ofera primului de pe lista de asteptare
  * a slotului (ADR 0005). Slotul se blocheaza inaintea rezervarii, in aceeasi
@@ -367,11 +388,7 @@ export async function cancelRezervare(idRezervare, utilizator) {
     const gasita = await findRandRezervare(idRezervare, transaction);
     assertRezervareVizibila(gasita, idRezervare, utilizator);
     const slot = await findSlotBlocat(gasita.id_slot, transaction);
-    const rand = await findRandRezervare(
-      idRezervare,
-      transaction,
-      'FOR UPDATE OF r',
-    );
+    const rand = await findRandRezervareBlocata(idRezervare, transaction);
     if (!STARI_ACTIVE.includes(rand.stare_rezervare)) {
       throw new AppError(
         HTTP_CONFLICT,

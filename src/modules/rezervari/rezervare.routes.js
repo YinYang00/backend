@@ -5,6 +5,7 @@ import { validate } from '../../middleware/validate.js';
 
 import * as controller from './rezervare.controller.js';
 import {
+  checkInBodyRules,
   idRezervareParamRules,
   rezervareBodyRules,
 } from './rezervare.validators.js';
@@ -34,4 +35,13 @@ rezervariRouter.post(
   idRezervareParamRules,
   validate,
   controller.cancel,
+);
+
+rezervariRouter.post(
+  '/:id_rezervare/check-in',
+  autentificare,
+  idRezervareParamRules,
+  checkInBodyRules,
+  validate,
+  controller.checkIn,
 );

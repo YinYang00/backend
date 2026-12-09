@@ -54,6 +54,10 @@ _Avoid_: coadă, waitlist
 Dreptul primului de pe lista de așteptare de a lua, până la un termen, locul eliberat de o anulare. Cât timp e activă, ține locul; după termen trece la următorul.
 _Avoid_: invitație, notificare (pentru acest sens)
 
+**Check-in**:
+Confirmarea prezenței la o rezervare proprie cu codul ei QR, în fereastra din jurul începutului slotului; trece rezervarea în starea `PrezentaConfirmata`.
+_Avoid_: validare, scanare (ca termen pentru operație)
+
 **Neonorată**:
 Starea unei rezervări la care utilizatorul nu și-a confirmat prezența până la termen.
 _Avoid_: no-show (în cod și în API)
