@@ -46,7 +46,8 @@ export function countLocuriOferite(idSlot, transaction, idInscriereExclusa) {
 /**
  * Da oferte primilor de pe lista slotului care inca nu au oferta, cate una
  * pentru fiecare loc liber (capacitatea minus rezervarile active si
- * ofertele). Un slot in mentenanta sau inceput nu primeste oferte.
+ * ofertele). Fiecare primeste notificarea LocEliberat, in aceeasi
+ * tranzactie. Un slot in mentenanta sau inceput nu primeste oferte.
  * @param {import('../rezervari/rezervare.service.js').SlotBlocat} slot
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<OfertaNoua[]>}

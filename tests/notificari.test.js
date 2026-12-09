@@ -37,7 +37,7 @@ async function createSlot({ capacitate = 1 } = {}) {
 
 /**
  * Cerere autentificata catre API.
- * @param {'get' | 'post' | 'patch'} metoda
+ * @param {'get' | 'post' | 'patch' | 'delete'} metoda
  * @param {string} cale
  * @param {string} token
  * @param {object} [corp]
@@ -135,6 +135,63 @@ describe('Notificarile la lista de asteptare', () => {
           'Il poti accepta pana la 10 martie 10:45.',
       },
     ]);
+  });
+
+  /**
+   * Un slot plin, cu titularul rezervarii si cei inscrisi pe lista lui, in
+   * ordine; titularul anuleaza, deci primul de pe lista primeste oferta.
+   * @param {number} numarInscrisi
+   * @returns {Promise<{token: string, idInscriere: number}[]>} cei inscrisi
+   */
+  async function createOfertaPentruPrimul(numarInscrisi) {
+    const slot = await createSlot();
+    const titular = await createUtilizatorAutentificat();
+    const rezervare = await cerere('post', '/rezervari', titular.token, {
+      id_slot: slot.id_slot,
+    });
+    const inscrisi = [];
+    for (let i = 0; i < numarInscrisi; i++) {
+      const { token } = await createUtilizatorAutentificat();
+      const inscriere = await cerere('post', '/lista-asteptare', token, {
+        id_slot: slot.id_slot,
+      });
+      inscrisi.push({ token, idInscriere: inscriere.body.id_inscriere });
+    }
+    await cerere(
+      'post',
+      `/rezervari/${rezervare.body.id_rezervare}/anulare`,
+      titular.token,
+    );
+    return inscrisi;
+  }
+
+  it('acceptarea ofertei ii trimite o notificare Confirmare', async () => {
+    const [primul] = await createOfertaPentruPrimul(1);
+
+    await cerere(
+      'post',
+      `/lista-asteptare/${primul.idInscriere}/acceptare`,
+      primul.token,
+    );
+    const res = await cerere('get', '/notificari', primul.token);
+
+    expect(res.body.map(({ tip }) => tip)).toEqual([
+      'Confirmare',
+      'LocEliberat',
+    ]);
+  });
+
+  it('retragerea celui cu oferta ii trimite urmatorului o notificare LocEliberat', async () => {
+    const [primul, alDoilea] = await createOfertaPentruPrimul(2);
+
+    await cerere(
+      'delete',
+      `/lista-asteptare/${primul.idInscriere}`,
+      primul.token,
+    );
+    const res = await cerere('get', '/notificari', alDoilea.token);
+
+    expect(res.body.map(({ tip }) => tip)).toEqual(['LocEliberat']);
   });
 });
 

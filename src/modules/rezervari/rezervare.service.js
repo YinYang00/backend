@@ -268,7 +268,8 @@ export async function findRezervareById(idRezervare, utilizator) {
 
 /**
  * Rezerva un loc pentru utilizator in slotul deja blocat, in tranzactia
- * apelantului: la rezervarea directa sau la acceptarea unei oferte.
+ * apelantului: la rezervarea directa sau la acceptarea unei oferte. In
+ * aceeasi tranzactie ii trimite utilizatorului notificarea Confirmare.
  * @param {SlotBlocat} slot
  * @param {number} idUtilizator
  * @param {import('sequelize').Transaction} transaction
@@ -289,8 +290,9 @@ export async function insertRezervare(
 ) {
   await assertLocDisponibil(slot, idUtilizator, transaction, idInscriereOferta);
   await assertLimiteAcces(slot, idUtilizator, transaction);
+  let rezervare;
   try {
-    const rezervare = await Rezervare.create(
+    rezervare = await Rezervare.create(
       {
         id_utilizator: idUtilizator,
         id_slot: slot.id_slot,
@@ -298,8 +300,6 @@ export async function insertRezervare(
       },
       { transaction },
     );
-    await notifyRezervare('Confirmare', idUtilizator, slot, transaction);
-    return toRezervarePublica(rezervare, slot);
   } catch (err) {
     // Baza de date refuza o rezervare suprapusa cu alta rezervare activa a
     // utilizatorului, chiar daca cele doua cereri au blocat sloturi diferite.
@@ -312,6 +312,8 @@ export async function insertRezervare(
     }
     throw err;
   }
+  await notifyRezervare('Confirmare', idUtilizator, slot, transaction);
+  return toRezervarePublica(rezervare, slot);
 }
 
 /**
@@ -346,9 +348,10 @@ async function findRandRezervare(idRezervare, transaction, blocare = '') {
 }
 
 /**
- * Anuleaza o rezervare: trece in starea Anulata si locul ei se ofera primului
- * de pe lista de asteptare a slotului (ADR 0005). Slotul se blocheaza inaintea
- * rezervarii, in aceeasi ordine ca la rezervare si la mentenanta, deci doua
+ * Anuleaza o rezervare: trece in starea Anulata, proprietarul primeste
+ * notificarea Anulare si locul ei se ofera primului de pe lista de asteptare
+ * a slotului (ADR 0005). Slotul se blocheaza inaintea rezervarii, in aceeasi
+ * ordine ca la rezervare si la mentenanta, deci doua
  * anulari simultane nu trec amandoua, iar locul nu poate fi luat de altcineva
  * intre anulare si oferta.
  * @param {number} idRezervare

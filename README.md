@@ -170,7 +170,7 @@ Notificările se creează în tranzacția schimbării pe care o anunță, deci e
 - `Anulare`, pentru proprietar, la anularea rezervării, și când anulează un administrator;
 - `LocEliberat`, pentru cel care primește oferta unui loc eliberat (la anulare, retragere sau expirarea ofertei anterioare), cu termenul până la care o poate accepta.
 
-Mesajul are facilitatea și intervalul slotului în ora României, de exemplu `Rezervarea la Teren tenis, 11 martie 10:00 - 11:00, a fost confirmata.` Tipurile `Reminder` și `Mentenanta` există în baza de date, dar notificările lor vin cu tichetele lor.
+Mesajul are facilitatea și intervalul slotului în ora României, de exemplu `Rezervarea la Teren tenis, 11 martie 10:00 - 11:00, a fost confirmata.` Tipurile `Reminder` și `Mentenanta` există în baza de date, dar notificările lor vin cu tichetele lor; până atunci, rezervările anulate prin blocarea slotului pentru mentenanță nu primesc nicio notificare.
 
 `GET /notificari` întoarce doar notificările utilizatorului curent, cele mai noi primele: `id_notificare`, `tip`, `mesaj`, `data_trimiterii` (ISO 8601 cu offset) și `citita`. `?citita=false` (sau `true`) le păstrează doar pe cele necitite (sau citite); altă valoare primește `400 DATE_INVALIDE`. `PATCH /notificari/:id_notificare/citita` marchează notificarea ca citită (o notificare deja citită rămâne citită); notificarea altui utilizator primește `404 NOTIFICARE_NEGASITA`, la fel ca una inexistentă.
 
