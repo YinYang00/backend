@@ -51,7 +51,7 @@ Coada utilizatorilor care așteaptă un loc într-un slot ocupat, în ordinea î
 _Avoid_: coadă, waitlist
 
 **Ofertă**:
-Dreptul primului de pe lista de așteptare de a lua, până la un termen, locul eliberat de o anulare. Cât timp e activă, ține locul; după termen trece la următorul.
+Dreptul primului de pe lista de așteptare de a lua, până la un termen, locul eliberat de o anulare sau de o rezervare neonorată. Cât timp e activă, ține locul; după termen trece la următorul. Termenul nu trece de sfârșitul slotului.
 _Avoid_: invitație, notificare (pentru acest sens)
 
 **Check-in**:

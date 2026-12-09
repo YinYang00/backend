@@ -44,17 +44,36 @@ export function countLocuriOferite(idSlot, transaction, idInscriereExclusa) {
 }
 
 /**
+ * Termenul unei oferte facute acum: peste OFERTA_MINUTE, dar cel tarziu la
+ * sfarsitul slotului, pentru ofertele facute in timpul lui (YT-93).
+ * @param {{ora_sfarsit: Date}} slot
+ * @param {Date} acum
+ * @returns {Date}
+ */
+function getExpirareOferta(slot, acum) {
+  return new Date(
+    Math.min(
+      acum.getTime() + env.ofertaMinute * MINUT_MS,
+      slot.ora_sfarsit.getTime(),
+    ),
+  );
+}
+
+/**
  * Da oferte primilor de pe lista slotului care inca nu au oferta, cate una
  * pentru fiecare loc liber (capacitatea minus rezervarile active si
  * ofertele). Fiecare primeste notificarea LocEliberat, in aceeasi
- * tranzactie. Un slot in mentenanta sau inceput nu primeste oferte.
+ * tranzactie. Un slot inceput primeste oferte pana la sfarsitul lui, pentru
+ * locurile eliberate de neprezentari (YT-93), iar termenul ofertei nu trece
+ * de sfarsitul slotului. Un slot in mentenanta sau terminat nu primeste
+ * oferte.
  * @param {import('../rezervari/rezervare.service.js').SlotBlocat} slot
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<OfertaNoua[]>}
  */
 export async function createOferte(slot, transaction) {
   const acum = new Date();
-  if (slot.stare === STARE_MENTENANTA || slot.ora_inceput <= acum) {
+  if (slot.stare === STARE_MENTENANTA || slot.ora_sfarsit <= acum) {
     return [];
   }
   const rezervariActive = await Rezervare.count({
@@ -75,7 +94,7 @@ export async function createOferte(slot, transaction) {
     limit: locuriLibere,
     transaction,
   });
-  const expirare = new Date(acum.getTime() + env.ofertaMinute * MINUT_MS);
+  const expirare = getExpirareOferta(slot, acum);
   await Inscriere.update(
     { expirare_oferta: expirare },
     {

@@ -7,3 +7,7 @@ O ofertă cu termenul trecut nu mai poate fi acceptată (`410 OFERTA_EXPIRATA`),
 ## Consequences
 
 Totul se face cu rândul slotului blocat, inclusiv anularea, care acum blochează slotul înaintea rezervării, în aceeași ordine ca rezervarea și mentenanța. Timerul ține starea în memoria unui singur proces, ca fluxul SSE: cu mai multe instanțe, procesarea rămâne corectă (fiecare slot e blocat), doar se repetă. Blocarea slotului pentru mentenanță golește lista de așteptare, cu ofertele ei, în tranzacția blocării; deblocarea nu reface lista și nu face oferte. O acceptare refuzată de regulile de acces (`422`) sau de o rezervare suprapusă (`409`) lasă oferta să țină locul până la termen; utilizatorul o poate retrage de pe listă.
+
+## Locurile eliberate de neprezentări (YT-93)
+
+O rezervare fără check-in trece în `Neonorata` după închiderea ferestrei de check-in, deci locul ei se eliberează după începutul slotului. Ca locul să ajungă totuși la lista de așteptare, un slot început primește oferte până la sfârșitul lui, iar termenul ofertei este cel mai devreme dintre acum + `OFERTA_MINUTE` și `ora_sfarsit`. Oferta se poate accepta în timpul slotului; rezervarea directă și înscrierea pe listă rămân închise după începutul slotului, ca locul să meargă la cei care așteaptă. Fereastra de check-in a unei rezervări făcute în timpul slotului se închide la `CHECK_IN_MINUTE_DUPA` minute după momentul rezervării, nu după începutul slotului, și cel târziu la sfârșitul slotului.

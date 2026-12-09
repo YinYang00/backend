@@ -180,7 +180,7 @@ Mesajul are facilitatea și intervalul slotului în ora României, de exemplu `R
 | ------ | -------------------- | ------ | --------------------------------------- |
 | `GET`  | `/api/v1/evenimente` | public | `200` flux `text/event-stream`, deschis |
 
-Fluxul Server-Sent Events rămâne deschis și trimite evenimentul `slot-actualizat` după fiecare rezervare, anulare și blocare sau deblocare pentru mentenanță, după ce tranzacția s-a încheiat. Datele sunt starea slotului calculată după schimbare, ca la listarea sloturilor; interfața filtrează după `id_facilitate`. O cerere refuzată (`409`, `422`) nu trimite nimic. Un comentariu `: ping` la 25 de secunde ține conexiunea deschisă prin proxy-uri.
+Fluxul Server-Sent Events rămâne deschis și trimite evenimentul `slot-actualizat` după fiecare rezervare, anulare, neprezentare și blocare sau deblocare pentru mentenanță, după ce tranzacția s-a încheiat. Datele sunt starea slotului calculată după schimbare, ca la listarea sloturilor; interfața filtrează după `id_facilitate`. O cerere refuzată (`409`, `422`) nu trimite nimic. Un comentariu `: ping` la 25 de secunde ține conexiunea deschisă prin proxy-uri.
 
 ```text
 event: slot-actualizat
@@ -210,6 +210,12 @@ Un job pornit din `server.js` rulează în fiecare minut și trimite fiecărei r
 Un reminder se trimite doar dacă rezervarea exista deja la momentul lui: o rezervare făcută cu 5 ore înainte primește doar reminderul de 2h, iar una făcută cu 30 de minute înainte niciunul. În ultimele 2 ore nu mai pleacă reminderul de 24h (de exemplu după o oprire a serverului), ci doar cel de 2h. Rezervările anulate nu primesc reminder.
 
 E-mailurile pleacă prin serverul SMTP din `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`). Fără `SMTP_HOST`, se scriu în consola serverului. În dezvoltare, `docker compose up -d` pornește și [Mailpit](https://mailpit.axllent.org/), un server SMTP de test care nu trimite nimic mai departe: cu `SMTP_HOST=localhost` și `SMTP_PORT=1025` în `.env`, e-mailurile se văd pe http://localhost:8025.
+
+## Neprezentarea
+
+Un job pornit din `server.js` rulează în fiecare minut și trece în `Neonorata` rezervările `Confirmata` fără check-in, după închiderea ferestrei de check-in: `CHECK_IN_MINUTE_DUPA` minute (implicit 15) după începutul slotului sau, pentru o rezervare făcută în timpul slotului, după momentul rezervării; cel târziu la sfârșitul slotului. O rezervare `PrezentaConfirmata` nu trece niciodată în `Neonorata`. Rezervările neonorate rămân în baza de date, ca să poată fi numărate la penalizări.
+
+Locul eliberat se oferă primului de pe lista de așteptare, ca la anulare, iar clienții primesc `slot-actualizat` și `oferta-noua`. Oferta se poate accepta și în timpul slotului, dar termenul ei nu trece de sfârșitul slotului; după sfârșitul slotului nu se mai fac oferte. Rezervarea directă și înscrierea pe listă rămân închise după începutul slotului.
 
 ## Teste
 

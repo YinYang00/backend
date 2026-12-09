@@ -130,6 +130,15 @@ function isSlotInceput(slot) {
 }
 
 /**
+ * Un slot terminat nu mai primeste nici rezervari din oferte.
+ * @param {{ora_sfarsit: Date}} slot
+ * @returns {boolean}
+ */
+function isSlotTerminat(slot) {
+  return slot.ora_sfarsit <= new Date();
+}
+
+/**
  * Verifica, cu slotul deja blocat, ca utilizatorul poate ocupa un loc.
  * @param {SlotBlocat} slot
  * @param {number} idUtilizator
@@ -147,7 +156,9 @@ async function assertLocDisponibil(
   if (slot.stare === STARE_MENTENANTA) {
     throw createEroareSlotOcupat('Slotul este blocat pentru mentenanta.');
   }
-  if (isSlotInceput(slot)) {
+  // O oferta se poate accepta si dupa inceputul slotului, pana la sfarsitul
+  // lui: locul vine de la o neprezentare (YT-93). Rezervarea directa nu.
+  if (idInscriereOferta ? isSlotTerminat(slot) : isSlotInceput(slot)) {
     throw createEroareSlotOcupat('Slotul a inceput deja.');
   }
   const rezervariActive = await Rezervare.findAll({
@@ -307,6 +318,9 @@ export async function insertRezervare(
         id_utilizator: idUtilizator,
         id_slot: slot.id_slot,
         cod_qr: randomUUID(),
+        // Ora aplicatiei, ca la celelalte reguli de timp: de ea depinde
+        // fereastra de check-in a rezervarilor facute in timpul slotului.
+        data_crearii: new Date(),
       },
       { transaction },
     );
