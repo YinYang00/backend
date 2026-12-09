@@ -1,12 +1,17 @@
 // Punctul de pornire: verifica conexiunea la PostgreSQL si porneste serverul.
 import { createApp } from './app.js';
 import { sequelize } from './config/database.js';
+import { createTransportEmail } from './config/email.js';
 import { env } from './config/env.js';
 import { processOferteExpirate } from './modules/lista-asteptare/inscriere.service.js';
+import { sendRemindere } from './modules/remindere/reminder.service.js';
 
 // Cat de des trec ofertele expirate la urmatorii de pe liste (YT-87). Cererile
 // care depind de oferte le verifica oricum inainte, deci un minut ajunge.
 const INTERVAL_OFERTE_MS = 60_000;
+// Cat de des se trimit reminderele cuvenite (YT-90). Fiecare pleaca o singura
+// data, deci rulari dese nu trimit duplicate.
+const INTERVAL_REMINDERE_MS = 60_000;
 
 try {
   await sequelize.authenticate();
@@ -35,4 +40,10 @@ createApp().listen(env.port, (err) => {
       console.error('Ofertele expirate nu au putut fi procesate:', eroare);
     });
   }, INTERVAL_OFERTE_MS);
+  const transportEmail = createTransportEmail();
+  setInterval(() => {
+    sendRemindere(transportEmail).catch((eroare) => {
+      console.error('Reminderele nu au putut fi trimise:', eroare);
+    });
+  }, INTERVAL_REMINDERE_MS);
 });

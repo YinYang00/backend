@@ -9,7 +9,7 @@ Cerințe: Node.js 20+ și [Docker Desktop](https://www.docker.com/products/docke
 ```bash
 git clone https://github.com/YinYang00/backend.git
 cd backend
-docker compose up -d   # PostgreSQL 16 pe portul 5432, cu baza de dezvoltare si cea de test
+docker compose up -d   # PostgreSQL 16 pe portul 5432 (baza de dezvoltare si cea de test) si Mailpit
 npm install            # dependentele si hook-urile git
 npm run setup          # .env (daca lipseste), migrarile si datele de demo
 npm run dev            # serverul pe http://localhost:3000/api/v1
@@ -170,7 +170,7 @@ Notificările se creează în tranzacția schimbării pe care o anunță, deci e
 - `Anulare`, pentru proprietar, la anularea rezervării, și când anulează un administrator;
 - `LocEliberat`, pentru cel care primește oferta unui loc eliberat (la anulare, retragere sau expirarea ofertei anterioare), cu termenul până la care o poate accepta.
 
-Mesajul are facilitatea și intervalul slotului în ora României, de exemplu `Rezervarea la Teren tenis, 11 martie 10:00 - 11:00, a fost confirmata.` Tipurile `Reminder` și `Mentenanta` există în baza de date, dar notificările lor vin cu tichetele lor; până atunci, rezervările anulate prin blocarea slotului pentru mentenanță nu primesc nicio notificare.
+Mesajul are facilitatea și intervalul slotului în ora României, de exemplu `Rezervarea la Teren tenis, 11 martie 10:00 - 11:00, a fost confirmata.` Tipurile `Reminder` și `Mentenanta` există în baza de date, dar notificările lor în aplicație vin cu tichetele lor; reminderele se trimit deocamdată doar pe e-mail (vezi **Reminderele pe e-mail**), iar rezervările anulate prin blocarea slotului pentru mentenanță nu primesc nicio notificare.
 
 `GET /notificari` întoarce doar notificările utilizatorului curent, cele mai noi primele: `id_notificare`, `tip`, `mesaj`, `data_trimiterii` (ISO 8601 cu offset) și `citita`. `?citita=false` (sau `true`) le păstrează doar pe cele necitite (sau citite); altă valoare primește `400 DATE_INVALIDE`. `PATCH /notificari/:id_notificare/citita` marchează notificarea ca citită (o notificare deja citită rămâne citită); notificarea altui utilizator primește `404 NOTIFICARE_NEGASITA`, la fel ca una inexistentă.
 
@@ -202,6 +202,14 @@ data: {"id_notificare":7}
 ```
 
 Lista conexiunilor e în memorie, deci evenimentele ajung doar la clienții aceluiași proces de server.
+
+## Reminderele pe e-mail
+
+Un job pornit din `server.js` rulează în fiecare minut și trimite fiecărei rezervări `Confirmata` un e-mail cu 24h și unul cu 2h înainte de slot, cu facilitatea, intervalul în ora României și locația. Fiecare reminder pleacă o singură dată: job-ul îl marchează în `rezervare` (`reminder_24h_trimis`, `reminder_2h_trimis`, migrarea 0010) înainte de e-mail, într-o singură interogare, deci rulările repetate sau simultane nu trimit duplicate. Dacă trimiterea eșuează, marcajul se șterge și reminderul se reîncearcă la rularea următoare.
+
+Un reminder se trimite doar dacă rezervarea exista deja la momentul lui: o rezervare făcută cu 5 ore înainte primește doar reminderul de 2h, iar una făcută cu 30 de minute înainte niciunul. În ultimele 2 ore nu mai pleacă reminderul de 24h (de exemplu după o oprire a serverului), ci doar cel de 2h. Rezervările anulate nu primesc reminder.
+
+E-mailurile pleacă prin serverul SMTP din `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`). Fără `SMTP_HOST`, se scriu în consola serverului. În dezvoltare, `docker compose up -d` pornește și [Mailpit](https://mailpit.axllent.org/), un server SMTP de test care nu trimite nimic mai departe: cu `SMTP_HOST=localhost` și `SMTP_PORT=1025` în `.env`, e-mailurile se văd pe http://localhost:8025.
 
 ## Teste
 
