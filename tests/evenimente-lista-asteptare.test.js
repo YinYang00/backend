@@ -9,7 +9,10 @@ import { createUtilizatorAutentificat } from './setup/utilizator-autentificat.js
 // Termenul implicit al ofertei, cand OFERTA_MINUTE lipseste din mediu.
 const TERMEN_OFERTA_MS = 45 * 60 * 1000;
 
-const { openEvenimente, sendCerere } = useServerEvenimente();
+// Notificarile (YT-89) au testele lor, in evenimente-notificari.test.js.
+const { openEvenimente, sendCerere } = useServerEvenimente({
+  ignorate: ['notificare-noua'],
+});
 
 /**
  * Umple slotul de capacitate 2 cu doua rezervari si pune doi utilizatori pe

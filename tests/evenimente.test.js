@@ -5,7 +5,10 @@ import { Slot } from '../src/modules/sloturi/slot.model.js';
 import { createSlot, useServerEvenimente } from './setup/flux-evenimente.js';
 import { createUtilizatorAutentificat } from './setup/utilizator-autentificat.js';
 
-const { openEvenimente, sendCerere } = useServerEvenimente();
+// Notificarile (YT-89) au testele lor, in evenimente-notificari.test.js.
+const { openEvenimente, sendCerere } = useServerEvenimente({
+  ignorate: ['notificare-noua'],
+});
 
 describe('GET /evenimente', () => {
   it('raspunde 200 cu text/event-stream, fara token', async () => {

@@ -6,6 +6,7 @@
 import { Op } from 'sequelize';
 
 import { env } from '../../config/env.js';
+import { notifyOferta } from '../notificari/notificare.service.js';
 import { Rezervare, STARI_ACTIVE } from '../rezervari/rezervare.model.js';
 
 import { Inscriere } from './inscriere.model.js';
@@ -45,7 +46,8 @@ export function countLocuriOferite(idSlot, transaction, idInscriereExclusa) {
 /**
  * Da oferte primilor de pe lista slotului care inca nu au oferta, cate una
  * pentru fiecare loc liber (capacitatea minus rezervarile active si
- * ofertele). Un slot in mentenanta sau inceput nu primeste oferte.
+ * ofertele). Fiecare primeste notificarea LocEliberat, in aceeasi
+ * tranzactie. Un slot in mentenanta sau inceput nu primeste oferte.
  * @param {import('../rezervari/rezervare.service.js').SlotBlocat} slot
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<OfertaNoua[]>}
@@ -81,6 +83,9 @@ export async function createOferte(slot, transaction) {
       transaction,
     },
   );
+  for (const rand of inscrieri) {
+    await notifyOferta(rand.id_utilizator, slot, expirare, transaction);
+  }
   return inscrieri.map((rand) => ({
     id_inscriere: rand.id_inscriere,
     id_slot: slot.id_slot,
