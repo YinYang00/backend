@@ -2,12 +2,18 @@
 // in paginile tichetelor YT-44 si YT-46.
 import { body, param, query } from 'express-validator';
 
-import { getAziRomania } from '../../utils/ora-romania.js';
+import { env } from '../../config/env.js';
+import {
+  addZile,
+  countZile,
+  getAziRomania,
+  isZiCalendar,
+} from '../../utils/ora-romania.js';
 
 const FORMAT_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const FORMAT_ORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MINUTE_PE_ORA = 60;
-const MESAJ_DATA = 'Campul data trebuie sa fie o data YYYY-MM-DD.';
+const MAX_ZILE_INTERVAL = 31;
 
 /**
  * Minutele trecute de la miezul noptii pana la o ora `HH:MM`.
@@ -23,16 +29,18 @@ function toMinute(ora) {
  * Adauga regulile pentru o data obligatorie `YYYY-MM-DD` care exista in
  * calendar.
  * @param {import('express-validator').ValidationChain} camp
+ * @param {string} nume Numele campului, pentru mesaj.
  * @returns {import('express-validator').ValidationChain}
  */
-function requiredData(camp) {
+function requiredData(camp, nume) {
+  const mesaj = `Campul ${nume} trebuie sa fie o data YYYY-MM-DD.`;
   return camp
     .isString()
-    .withMessage(MESAJ_DATA)
+    .withMessage(mesaj)
     .matches(FORMAT_DATA)
-    .withMessage(MESAJ_DATA)
+    .withMessage(mesaj)
     .isISO8601({ strict: true })
-    .withMessage(MESAJ_DATA);
+    .withMessage(mesaj);
 }
 
 /**
@@ -66,7 +74,7 @@ function getMinuteProgram({ ora_inceput: inceput, ora_sfarsit: sfarsit }) {
 }
 
 export const generareBodyRules = [
-  requiredData(body('data'))
+  requiredData(body('data'), 'data')
     // Comparatia de siruri e corecta pentru formatul YYYY-MM-DD.
     .custom((data) => data >= getAziRomania())
     .withMessage('Nu se pot genera sloturi pentru o zi din trecut.'),
@@ -88,7 +96,63 @@ export const generareBodyRules = [
     .withMessage('Durata nu poate fi mai mare decat programul zilei.'),
 ];
 
-export const listareQueryRules = [requiredData(query('data'))];
+/**
+ * `de_la` din cerere, daca e o zi care exista in calendar, altfel undefined
+ * (atunci regula lui `de_la` raporteaza eroarea).
+ * @param {import('express').Request} req
+ * @returns {string | undefined}
+ */
+function getDeLaValid(req) {
+  const deLa = req.query.de_la;
+  return isZiCalendar(deLa) ? deLa : undefined;
+}
+
+/**
+ * Daca cererea de listare cere un interval de zile (YT-99) in loc de o zi.
+ * @param {unknown} _valoare
+ * @param {{req: import('express').Request}} context
+ * @returns {boolean}
+ */
+function isInterval(_valoare, { req }) {
+  return req.query.de_la !== undefined || req.query.pana_la !== undefined;
+}
+
+// Listarea primeste fie o zi (`data`), fie un interval (`de_la`, `pana_la`).
+export const listareQueryRules = [
+  requiredData(
+    query('data').if((valoare, context) => !isInterval(valoare, context)),
+    'data',
+  ),
+  query('data')
+    .if(isInterval)
+    .not()
+    .exists()
+    .withMessage('Trimite fie data, fie de_la si pana_la.'),
+  requiredData(query('de_la').if(isInterval), 'de_la'),
+  requiredData(query('pana_la').if(isInterval), 'pana_la')
+    .bail()
+    .custom((panaLa, { req }) => {
+      const deLa = getDeLaValid(req);
+      return deLa === undefined || panaLa >= deLa;
+    })
+    .withMessage('Campul pana_la nu poate fi inainte de de_la.')
+    .bail()
+    .custom((panaLa, { req }) => {
+      const deLa = getDeLaValid(req);
+      return deLa === undefined || countZile(deLa, panaLa) <= MAX_ZILE_INTERVAL;
+    })
+    .withMessage(`Intervalul poate avea cel mult ${MAX_ZILE_INTERVAL} de zile.`)
+    .bail()
+    // Fereastra de rezervare din PRD: sloturile se vad doar cu cateva zile
+    // inainte, numarate de la ziua de azi din Romania.
+    .custom(
+      (panaLa) =>
+        panaLa <= addZile(getAziRomania(), env.fereastraRezervareZile),
+    )
+    .withMessage(
+      `Sloturile se pot vedea cel mult ${env.fereastraRezervareZile} zile inainte.`,
+    ),
+];
 
 // Cel mai mare id pe care il poate avea o coloana SERIAL (INTEGER) din PostgreSQL.
 const MAX_ID = 2147483647;

@@ -32,6 +32,47 @@ export function getAziRomania() {
   return FORMATTER_ZI.format(new Date());
 }
 
+// Zilele din calendar (`YYYY-MM-DD`) se socotesc in UTC: o zi are acolo mereu
+// 24 de ore, deci adunarea si numararea zilelor nu depind de ora de vara.
+const ZI_MS = 24 * 60 * 60 * 1000;
+const FORMAT_ZI = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Daca valoarea e o zi `YYYY-MM-DD` care exista in calendar (nu 30 februarie).
+ * @param {unknown} valoare
+ * @returns {boolean}
+ */
+export function isZiCalendar(valoare) {
+  if (typeof valoare !== 'string' || !FORMAT_ZI.test(valoare)) {
+    return false;
+  }
+  const moment = Date.parse(valoare);
+  return (
+    !Number.isNaN(moment) &&
+    new Date(moment).toISOString().slice(0, 10) === valoare
+  );
+}
+
+/**
+ * Ziua aflata la `zile` zile dupa o zi din calendar.
+ * @param {string} data Ziua `YYYY-MM-DD`.
+ * @param {number} zile
+ * @returns {string} Ziua `YYYY-MM-DD`.
+ */
+export function addZile(data, zile) {
+  return new Date(Date.parse(data) + zile * ZI_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Cate zile are intervalul dintre doua zile, cu ambele capete incluse.
+ * @param {string} deLa Prima zi `YYYY-MM-DD`.
+ * @param {string} panaLa Ultima zi `YYYY-MM-DD`.
+ * @returns {number}
+ */
+export function countZile(deLa, panaLa) {
+  return (Date.parse(panaLa) - Date.parse(deLa)) / ZI_MS + 1;
+}
+
 /**
  * Scrie un moment in timp in ora Romaniei, ISO 8601 cu offset.
  * @param {Date} moment
