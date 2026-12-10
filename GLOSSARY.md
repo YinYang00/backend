@@ -62,6 +62,18 @@ _Avoid_: validare, scanare (ca termen pentru operație)
 Starea unei rezervări la care utilizatorul nu și-a confirmat prezența până la termen.
 _Avoid_: no-show (în cod și în API)
 
+**Anulare tardivă**:
+Anularea unei rezervări de către proprietarul ei cu mai puțin decât termenul de anulare gratuită înainte de începutul slotului (implicit 24h). Este acceptată, dar se numără ca penalizare. Nu e același lucru cu anularea după începutul slotului, care e refuzată (`ANULARE_TARZIE`).
+_Avoid_: anulare târzie (pentru acest sens), late cancel
+
+**Penalizare**:
+O anulare tardivă sau o rezervare neonorată, numărată pentru utilizatorul ei. Anulările făcute de administrator nu se numără.
+_Avoid_: avertisment, sancțiune
+
+**Restricție de rezervare**:
+Perioada în care un utilizator nu poate face rezervări și nici accepta oferte, pentru că penalizările lui de după ultima restricție au ajuns la prag. Expiră singură; nu are legătură cu regulile de acces.
+_Avoid_: blocare, ban, suspendare
+
 ## Utilizatori
 
 **Utilizator**:
@@ -82,7 +94,7 @@ _Avoid_: anonim, vizitator
 
 **Regulă de acces**:
 Limitele unei categorii de utilizatori la o facilitate: orele maxime pe săptămână, zilele maxime în avans și prioritatea. O facilitate fără regulă pentru o categorie nu are limite pentru acea categorie.
-_Avoid_: politică, restricție
+_Avoid_: politică, restricție (pentru acest sens; vezi „Restricție de rezervare”)
 
 **Săptămână**:
 Săptămâna calendaristică, de luni până duminică, ora României, în care cade un slot; orele maxime pe săptămână se socotesc pe ea.

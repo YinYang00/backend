@@ -46,6 +46,16 @@ export const Utilizator = sequelize.define(
       // Ora o pune PostgreSQL, ca la orice INSERT facut direct in SQL.
       defaultValue: sequelize.literal('CURRENT_TIMESTAMP'),
     },
+    // Ultima restrictie de rezervare (YT-95, migrarea 0011); null daca
+    // utilizatorul nu a avut niciuna. Expira singura la restrictie_sfarsit.
+    restrictie_inceput: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    restrictie_sfarsit: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
   },
   {
     tableName: 'utilizator',

@@ -1,6 +1,7 @@
 // Eliberarea automata la neprezentare (YT-93): dupa inchiderea ferestrei de
-// check-in (YT-92), rezervarile fara check-in trec in Neonorata, iar locurile
-// lor se ofera listei de asteptare (ADR 0005).
+// check-in (YT-92), rezervarile fara check-in trec in Neonorata, se numara la
+// penalizarile utilizatorilor (YT-95), iar locurile lor se ofera listei de
+// asteptare (ADR 0005).
 import { QueryTypes } from 'sequelize';
 
 import { sequelize } from '../../config/database.js';
@@ -12,6 +13,7 @@ import {
 } from '../evenimente/eveniment.service.js';
 import { createOferte } from '../lista-asteptare/oferta.service.js';
 
+import { recordPenalizare } from './penalizare.service.js';
 import { findSlotBlocat } from './rezervare.service.js';
 
 // Rezervarile Confirmata a caror fereastra de check-in s-a inchis: la
@@ -30,8 +32,9 @@ const CONDITIE_FEREASTRA_INCHISA = `
 `;
 
 /**
- * Trece in Neonorata rezervarile Confirmata ale slotului si ofera locurile
- * eliberate primilor de pe lista lui, cu randul slotului blocat (ADR 0003),
+ * Trece in Neonorata rezervarile Confirmata ale slotului, le numara la
+ * penalizarile utilizatorilor si ofera locurile eliberate primilor de pe
+ * lista lui, cu randul slotului blocat (ADR 0003),
  * apoi anunta pe fluxul de evenimente locurile si ofertele noi.
  * @param {number} idSlot
  * @param {{acum: Date, minuteDupa: number}} moment ora job-ului si
@@ -48,13 +51,16 @@ async function markNeonorateSlot(idSlot, moment) {
        FROM slot s
        WHERE s.id_slot = r.id_slot AND r.id_slot = :idSlot
          AND ${CONDITIE_FEREASTRA_INCHISA}
-       RETURNING r.id_rezervare`,
+       RETURNING r.id_rezervare, r.id_utilizator`,
       {
         type: QueryTypes.SELECT,
         replacements: { idSlot, ...moment },
         transaction,
       },
     );
+    for (const rezervare of marcate) {
+      await recordPenalizare(rezervare, transaction);
+    }
     return marcate.length > 0 ? createOferte(slot, transaction) : null;
   });
   // Evenimentele pleaca dupa ce tranzactia s-a incheiat, ca la anulare.

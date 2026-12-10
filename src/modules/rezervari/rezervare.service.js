@@ -15,6 +15,11 @@ import {
 import { notifyRezervare } from '../notificari/notificare.service.js';
 
 import { assertLimiteAcces } from './limite-acces.service.js';
+import {
+  assertFaraRestrictie,
+  isAnulareTardiva,
+  recordPenalizare,
+} from './penalizare.service.js';
 import { Rezervare, STARE_ANULATA, STARI_ACTIVE } from './rezervare.model.js';
 
 const HTTP_NOT_FOUND = 404;
@@ -297,8 +302,9 @@ export async function findRezervareById(idRezervare, utilizator) {
  * @param {number} [idInscriereOferta] oferta acceptata: locul ei nu se
  *   numara ca ocupat, pentru ca il ia chiar acest utilizator
  * @returns {Promise<RezervarePublica>}
- * @throws {AppError} 401 daca contul utilizatorului nu mai exista; 409
- *   SLOT_OCUPAT daca slotul e in mentenanta, a inceput sau e plin; 409
+ * @throws {AppError} 401 daca contul utilizatorului nu mai exista; 403
+ *   RESTRICTIE_REZERVARE daca utilizatorul are o restrictie de rezervare in
+ *   curs; 409 SLOT_OCUPAT daca slotul e in mentenanta, a inceput sau e plin; 409
  *   REZERVARE_SUPRAPUSA daca utilizatorul are deja o rezervare activa
  *   suprapusa in timp, la orice facilitate; 422 PREA_DEVREME sau
  *   LIMITA_SAPTAMANALA daca incalca regula de acces a categoriei lui.
@@ -309,6 +315,7 @@ export async function insertRezervare(
   transaction,
   idInscriereOferta,
 ) {
+  await assertFaraRestrictie(idUtilizator, transaction);
   await assertLocDisponibil(slot, idUtilizator, transaction, idInscriereOferta);
   await assertLimiteAcces(slot, idUtilizator, transaction);
   let rezervare;
@@ -383,8 +390,31 @@ export function findRandRezervareBlocata(idRezervare, transaction) {
 }
 
 /**
+ * Trece rezervarea blocata in starea Anulata. Anularea tardiva facuta chiar
+ * de proprietar se numara la penalizarile lui (YT-95); cea facuta de un
+ * administrator, nu.
+ * @param {RandRezervare} rand
+ * @param {{id_utilizator: number}} utilizator utilizatorul care anuleaza
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<void>}
+ */
+async function updateAnulata(rand, utilizator, transaction) {
+  const penalizata =
+    rand.id_utilizator === utilizator.id_utilizator &&
+    (await isAnulareTardiva(rand, new Date(), transaction));
+  await Rezervare.update(
+    { stare_rezervare: STARE_ANULATA },
+    { where: { id_rezervare: rand.id_rezervare }, transaction },
+  );
+  if (penalizata) {
+    await recordPenalizare(rand, transaction);
+  }
+}
+
+/**
  * Anuleaza o rezervare: trece in starea Anulata, proprietarul primeste
- * notificarea Anulare si locul ei se ofera primului de pe lista de asteptare
+ * notificarea Anulare, anularea tardiva a proprietarului se numara la
+ * penalizarile lui si locul se ofera primului de pe lista de asteptare
  * a slotului (ADR 0005). Slotul se blocheaza inaintea rezervarii, in aceeasi
  * ordine ca la rezervare si la mentenanta, deci doua
  * anulari simultane nu trec amandoua, iar locul nu poate fi luat de altcineva
@@ -417,10 +447,7 @@ export async function cancelRezervare(idRezervare, utilizator) {
         'Rezervarea nu se mai poate anula: slotul a inceput deja.',
       );
     }
-    await Rezervare.update(
-      { stare_rezervare: STARE_ANULATA },
-      { where: { id_rezervare: idRezervare }, transaction },
-    );
+    await updateAnulata(rand, utilizator, transaction);
     // Anunta proprietarul, si cand anuleaza un administrator.
     await notifyRezervare('Anulare', rand.id_utilizator, rand, transaction);
     return {
