@@ -45,14 +45,17 @@ function assertRezervareProprie(rand, { idRezervare, codQr, utilizator }) {
 }
 
 /**
- * Verifica ca acum e in fereastra de check-in a slotului (env.checkIn).
- * @param {{ora_inceput: Date}} slot
+ * Verifica ca acum e in fereastra de check-in a rezervarii (env.checkIn): de
+ * la minuteInainte inainte de inceputul slotului pana la minuteDupa dupa
+ * inceputul slotului sau, pentru o rezervare facuta in timpul slotului (din
+ * oferta, YT-93), dupa momentul rezervarii; cel tarziu la sfarsitul slotului.
+ * @param {{ora_inceput: Date, ora_sfarsit: Date, data_crearii: Date}} rand
  * @returns {void}
  * @throws {AppError} 409 CHECK_IN_PREA_DEVREME inainte de fereastra sau
  *   CHECK_IN_TARZIU dupa ea.
  */
-function assertInFereastra(slot) {
-  const inceput = slot.ora_inceput.getTime();
+function assertInFereastra(rand) {
+  const inceput = rand.ora_inceput.getTime();
   const deschidere = new Date(inceput - env.checkIn.minuteInainte * MINUT_MS);
   if (Date.now() < deschidere.getTime()) {
     throw new AppError(
@@ -61,7 +64,15 @@ function assertInFereastra(slot) {
       `Check-in-ul se poate face de la ${formatMomentRomania(deschidere)}.`,
     );
   }
-  const inchidere = new Date(inceput + env.checkIn.minuteDupa * MINUT_MS);
+  // Aceeasi regula ca in neonorate.service.js: dupa inchidere, job-ul trece
+  // rezervarea in Neonorata. Cele doua trebuie schimbate impreuna.
+  const inchidere = new Date(
+    Math.min(
+      Math.max(inceput, rand.data_crearii.getTime()) +
+        env.checkIn.minuteDupa * MINUT_MS,
+      rand.ora_sfarsit.getTime(),
+    ),
+  );
   if (Date.now() > inchidere.getTime()) {
     throw new AppError(
       HTTP_CONFLICT,
