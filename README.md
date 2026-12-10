@@ -84,13 +84,15 @@ Erorile au formatul `{ "cod": "FACILITATE_NEGASITA", "mesaj": "..." }`.
 
 ## API – Sloturi
 
-| Metodă  | Rută                                        | Acces         | Răspuns                                                |
-| ------- | ------------------------------------------- | ------------- | ------------------------------------------------------ |
-| `GET`   | `/api/v1/facilitati/:id_facilitate/sloturi` | public        | `200` sloturile zilei / `400` / `404`                  |
-| `POST`  | `/api/v1/facilitati/:id_facilitate/sloturi` | administrator | `201` sloturile create / `400` / `401` / `403` / `404` |
-| `PATCH` | `/api/v1/sloturi/:id_slot`                  | administrator | `200` slotul / `400` / `401` / `403` / `404`           |
+| Metodă  | Rută                                        | Acces         | Răspuns                                                    |
+| ------- | ------------------------------------------- | ------------- | ---------------------------------------------------------- |
+| `GET`   | `/api/v1/facilitati/:id_facilitate/sloturi` | public        | `200` sloturile zilei sau ale intervalului / `400` / `404` |
+| `POST`  | `/api/v1/facilitati/:id_facilitate/sloturi` | administrator | `201` sloturile create / `400` / `401` / `403` / `404`     |
+| `PATCH` | `/api/v1/sloturi/:id_slot`                  | administrator | `200` slotul / `400` / `401` / `403` / `404`               |
 
 `GET` primește ziua în query, `?data=2026-11-20` (ora României), și întoarce sloturile care încep în ziua aceea, ordonate după `ora_inceput`, și în zilele în care se schimbă ora. `locuri_libere` este capacitatea facilității minus rezervările active, niciodată sub 0; `stare` este `Mentenanta` dacă slotul e blocat, altfel `Ocupat` dacă nu mai are locuri, altfel `Liber`. Data lipsă sau invalidă primește `400 DATE_INVALIDE`, iar o facilitate inexistentă `404 FACILITATE_NEGASITA`.
+
+În locul unei zile, `GET` poate primi un interval de zile, `?de_la=2026-11-20&pana_la=2026-11-26`, cu ambele capete incluse, și întoarce în același format sloturile care încep în zilele lui. Intervalul are cel mult 31 de zile, iar `pana_la` e cel mult la `FEREASTRA_REZERVARE_ZILE` zile după ziua de azi din România (fereastra de rezervare din PRD; între 7 și 14, implicit 14). Un interval invers, prea lung, în afara ferestrei, cu o dată invalidă sau trimis împreună cu `data` primește `400 DATE_INVALIDE`.
 
 `POST` generează sloturile consecutive ale unei zile. Fiecare slot durează exact `durata_minute`, și în zilele în care se schimbă ora. Data și orele sunt în ora României (`Europe/Bucharest`); ultimul slot nu depășește `ora_sfarsit`, iar sloturile care există deja se sar (o cerere repetată primește `201` cu lista goală). Ziua din trecut, sfârșitul înaintea începutului și durata nepozitivă sau mai mare decât programul zilei primesc `400 DATE_INVALIDE`.
 

@@ -66,18 +66,18 @@ export const SQL_LOCURI_OFERITE = `
   AS locuri_oferite
 `;
 
-// Sloturile care incep in ziua ceruta, de la miezul noptii la miezul noptii in
-// ora Romaniei, fiecare cu numarul rezervarilor active si al locurilor oferite (ADR 0003,
-// ADR 0005).
-const SQL_SLOTURI_ZI = `
+// Sloturile care incep in zilele cerute, de la miezul noptii primei zile la
+// miezul noptii de dupa ultima, in ora Romaniei, fiecare cu numarul
+// rezervarilor active si al locurilor oferite (ADR 0003, ADR 0005).
+const SQL_SLOTURI_INTERVAL = `
   SELECT s.id_slot, s.id_facilitate, s.ora_inceput, s.ora_sfarsit, s.stare,
          COUNT(r.id_rezervare)::int AS rezervari_active, ${SQL_LOCURI_OFERITE}
   FROM slot s
   LEFT JOIN rezervare r
     ON r.id_slot = s.id_slot AND r.stare_rezervare IN (:stariActive)
   WHERE s.id_facilitate = :idFacilitate
-    AND s.ora_inceput >= CAST(:data AS TIMESTAMP) AT TIME ZONE :fusOrar
-    AND s.ora_inceput < (CAST(:data AS TIMESTAMP) + INTERVAL '1 day')
+    AND s.ora_inceput >= CAST(:deLa AS TIMESTAMP) AT TIME ZONE :fusOrar
+    AND s.ora_inceput < (CAST(:panaLa AS TIMESTAMP) + INTERVAL '1 day')
       AT TIME ZONE :fusOrar
   GROUP BY s.id_slot
   ORDER BY s.ora_inceput
@@ -212,19 +212,22 @@ export async function createSloturi(idFacilitate, programZi) {
 }
 
 /**
- * Listeaza sloturile unei facilitati care incep intr-o zi, in ordinea orei.
+ * Listeaza sloturile unei facilitati care incep intre doua zile inclusiv, in
+ * ordinea orei.
  * @param {number} idFacilitate
- * @param {string} data Ziua `YYYY-MM-DD`, in ora Romaniei.
+ * @param {string} deLa Prima zi `YYYY-MM-DD`, in ora Romaniei.
+ * @param {string} panaLa Ultima zi `YYYY-MM-DD`, in ora Romaniei.
  * @returns {Promise<SlotPublic[]>}
  * @throws {AppError} 404 daca facilitatea nu exista.
  */
-export async function findSloturiZi(idFacilitate, data) {
+export async function findSloturi(idFacilitate, deLa, panaLa) {
   const facilitate = await findFacilitateById(idFacilitate);
-  const sloturi = await sequelize.query(SQL_SLOTURI_ZI, {
+  const sloturi = await sequelize.query(SQL_SLOTURI_INTERVAL, {
     type: QueryTypes.SELECT,
     replacements: {
       idFacilitate,
-      data,
+      deLa,
+      panaLa,
       fusOrar: FUS_ORAR,
       stariActive: STARI_ACTIVE,
     },

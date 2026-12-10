@@ -16,10 +16,16 @@ const MAX_OFERTA_MINUTE = 60;
 const DEFAULT_CHECK_IN_MINUTE_INAINTE = 10;
 const DEFAULT_CHECK_IN_MINUTE_DUPA = 15;
 const MAX_CHECK_IN_MINUTE = 60;
+// Fereastra de rezervare din PRD (YT-99): cu cate zile inainte se vad
+// sloturile, intre 7 si 14.
+const DEFAULT_FEREASTRA_REZERVARE_ZILE = 14;
+const MIN_FEREASTRA_REZERVARE_ZILE = 7;
+const MAX_FEREASTRA_REZERVARE_ZILE = 14;
 
 /**
- * Citeste un numar de minute din mediu si opreste pornirea daca valoarea e in
- * afara intervalului permis, ca o greseala in .env sa nu treaca neobservata.
+ * Citeste un numar intreg (minute sau zile) din mediu si opreste pornirea
+ * daca valoarea e in afara intervalului permis, ca o greseala in .env sa nu
+ * treaca neobservata.
  * @param {string} nume variabila de mediu
  * @param {number} implicit valoarea cand variabila lipseste
  * @param {number} min
@@ -27,15 +33,15 @@ const MAX_CHECK_IN_MINUTE = 60;
  * @returns {number}
  * @throws {Error} daca valoarea nu e un numar intreg intre min si max.
  */
-function readMinute(nume, implicit, min, max) {
-  const minute = Number(process.env[nume] ?? implicit);
-  if (!Number.isInteger(minute) || minute < min || minute > max) {
+function readIntreg(nume, implicit, min, max) {
+  const valoare = Number(process.env[nume] ?? implicit);
+  if (!Number.isInteger(valoare) || valoare < min || valoare > max) {
     throw new Error(
       `${nume} trebuie sa fie intre ${min} si ${max} ` +
         `(acum: ${process.env[nume]}).`,
     );
   }
-  return minute;
+  return valoare;
 }
 
 export const env = {
@@ -44,26 +50,32 @@ export const env = {
   // Fara valoare implicita: un secret scris in cod ar permite oricui sa
   // semneze tokenuri valide.
   jwtSecret: process.env.JWT_SECRET,
-  ofertaMinute: readMinute(
+  ofertaMinute: readIntreg(
     'OFERTA_MINUTE',
     DEFAULT_OFERTA_MINUTE,
     MIN_OFERTA_MINUTE,
     MAX_OFERTA_MINUTE,
   ),
   checkIn: {
-    minuteInainte: readMinute(
+    minuteInainte: readIntreg(
       'CHECK_IN_MINUTE_INAINTE',
       DEFAULT_CHECK_IN_MINUTE_INAINTE,
       0,
       MAX_CHECK_IN_MINUTE,
     ),
-    minuteDupa: readMinute(
+    minuteDupa: readIntreg(
       'CHECK_IN_MINUTE_DUPA',
       DEFAULT_CHECK_IN_MINUTE_DUPA,
       0,
       MAX_CHECK_IN_MINUTE,
     ),
   },
+  fereastraRezervareZile: readIntreg(
+    'FEREASTRA_REZERVARE_ZILE',
+    DEFAULT_FEREASTRA_REZERVARE_ZILE,
+    MIN_FEREASTRA_REZERVARE_ZILE,
+    MAX_FEREASTRA_REZERVARE_ZILE,
+  ),
   // Directorul in care se salveaza imaginile incarcate (YT-110), servit
   // public la /uploads. Relativ la directorul din care porneste serverul.
   uploadsDir: path.resolve(process.env.UPLOADS_DIR ?? 'uploads'),

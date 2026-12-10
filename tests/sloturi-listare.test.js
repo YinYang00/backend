@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { Facilitate } from '../src/modules/facilitati/facilitate.model.js';
 import { Rezervare } from '../src/modules/rezervari/rezervare.model.js';
-import { Slot } from '../src/modules/sloturi/slot.model.js';
+import { createSlotDirect } from './setup/slot-direct.js';
 import { createUtilizatorAutentificat } from './setup/utilizator-autentificat.js';
 
 const app = createApp();
@@ -17,23 +17,6 @@ const TENIS = {
 // O zi de iarna departe in viitor: ora Romaniei este UTC+02:00, deci orele
 // asteptate (cu offset) se scriu de mana.
 const ZI_VIITOARE = '2099-01-15';
-
-/**
- * Creeaza direct in baza un slot de o ora al unei facilitati.
- * @param {number} idFacilitate
- * @param {string} inceput Ora de inceput, ISO 8601 cu offset.
- * @param {string} [stare]
- * @returns {Promise<Slot>}
- */
-function createSlotDirect(idFacilitate, inceput, stare) {
-  const oraInceput = new Date(inceput);
-  return Slot.create({
-    id_facilitate: idFacilitate,
-    ora_inceput: oraInceput,
-    ora_sfarsit: new Date(oraInceput.getTime() + 60 * 60 * 1000),
-    ...(stare && { stare }),
-  });
-}
 
 let contorCodQr = 0;
 

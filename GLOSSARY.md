@@ -28,6 +28,10 @@ _Avoid_: slot plin, complet
 Starea unui slot blocat de administrator, în care nu se pot face rezervări.
 _Avoid_: închis, indisponibil
 
+**Fereastră de rezervare**:
+Câte zile înainte, socotite de la ziua de azi din România, se văd sloturile la listarea pe un interval de zile (între 7 și 14, din PRD).
+_Avoid_: orizont, perioadă de rezervare
+
 ## Rezervări
 
 **Rezervare**:

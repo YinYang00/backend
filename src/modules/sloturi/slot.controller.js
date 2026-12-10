@@ -4,11 +4,7 @@ import { matchedData } from 'express-validator';
 
 import { publishSlotActualizat } from '../evenimente/eveniment.service.js';
 
-import {
-  createSloturi,
-  findSloturiZi,
-  updateStareSlot,
-} from './slot.service.js';
+import { createSloturi, findSloturi, updateStareSlot } from './slot.service.js';
 
 const HTTP_CREATED = 201;
 
@@ -24,14 +20,22 @@ export async function create(req, res) {
 }
 
 /**
- * GET /facilitati/:id_facilitate/sloturi?data=YYYY-MM-DD
+ * GET /facilitati/:id_facilitate/sloturi?data=YYYY-MM-DD sau
+ * ?de_la=YYYY-MM-DD&pana_la=YYYY-MM-DD
  * @param {import('express').Request} req
  * @param {import('express').Response} res
  */
 export async function list(req, res) {
   const { id_facilitate: id } = matchedData(req, { locations: ['params'] });
-  const { data } = matchedData(req, { locations: ['query'] });
-  res.json(await findSloturiZi(id, data));
+  const {
+    data,
+    de_la: deLa,
+    pana_la: panaLa,
+  } = matchedData(req, {
+    locations: ['query'],
+  });
+  // O zi este intervalul care incepe si se termina in ea.
+  res.json(await findSloturi(id, deLa ?? data, panaLa ?? data));
 }
 
 /**
