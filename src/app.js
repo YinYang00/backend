@@ -11,6 +11,7 @@ import { listaAsteptareRouter } from './modules/lista-asteptare/inscriere.routes
 import { notificariRouter } from './modules/notificari/notificare.routes.js';
 import { reguliAccesRouter } from './modules/reguli-acces/regula-acces.routes.js';
 import { rezervariRouter } from './modules/rezervari/rezervare.routes.js';
+import { setariPenalizariRouter } from './modules/setari/setare-penalizare.routes.js';
 import { slotRouter, sloturiRouter } from './modules/sloturi/slot.routes.js';
 import { utilizatoriRouter } from './modules/utilizatori/utilizator.routes.js';
 
@@ -43,6 +44,7 @@ export function createApp() {
     reguliAccesRouter,
   );
   app.use(`${API_PREFIX}/rezervari`, rezervariRouter);
+  app.use(`${API_PREFIX}/setari/penalizari`, setariPenalizariRouter);
   app.use(`${API_PREFIX}/sloturi`, slotRouter);
   app.use(`${API_PREFIX}/utilizatori`, utilizatoriRouter);
 

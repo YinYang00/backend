@@ -63,6 +63,12 @@ export const Rezervare = sequelize.define(
       type: DataTypes.DATE,
       allowNull: true,
     },
+    // Cand anularea tardiva sau neonorarea s-a numarat la penalizari (YT-95,
+    // migrarea 0011); null daca rezervarea nu e penalizata.
+    data_penalizare: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
   },
   {
     tableName: 'rezervare',
