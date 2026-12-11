@@ -449,6 +449,7 @@ export async function cancelRezervare(idRezervare, utilizator) {
     }
     await updateAnulata(rand, utilizator, transaction);
     // Anunta proprietarul, si cand anuleaza un administrator.
+    // Randul are si rezervarea, si slotul ei.
     await notifyRezervare('Anulare', rand, rand, transaction);
     return {
       rezervare: toRezervarePublica(

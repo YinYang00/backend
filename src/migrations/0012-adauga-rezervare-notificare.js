@@ -1,8 +1,9 @@
 // Rezervarea notificarii (YT-114): id_rezervare leaga notificarile de
-// confirmare, anulare si reminder de rezervarea pe care o anunta, ca
-// frontend-ul sa poata deschide rezervarea din notificare. Coloana e NULL
-// pentru notificarile fara rezervare (oferta LocEliberat de pe lista de
-// asteptare) si pentru cele create inainte de migrare. ON DELETE SET NULL:
+// confirmare si anulare de rezervarea pe care o anunta, ca frontend-ul sa
+// poata deschide rezervarea din notificare; notificarile Reminder in aplicatie,
+// cand vor exista, o completeaza la fel. Coloana e NULL pentru notificarile
+// fara rezervare (oferta LocEliberat de pe lista de asteptare) si pentru cele
+// create inainte de migrare. ON DELETE SET NULL:
 // notificarea ramane si dupa stergerea rezervarii, ca una fara rezervare.
 
 /**

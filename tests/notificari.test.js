@@ -51,6 +51,19 @@ function cerere(metoda, cale, token, corp) {
   return corp ? req.send(corp) : req;
 }
 
+/**
+ * Pastreaza din notificare rezervarea, tipul si mesajul.
+ * @param {{id_rezervare: number | null, tip: string, mesaj: string}} notificare
+ * @returns {{id_rezervare: number | null, tip: string, mesaj: string}}
+ */
+function toRezervareTipMesaj(notificare) {
+  return {
+    id_rezervare: notificare.id_rezervare,
+    tip: notificare.tip,
+    mesaj: notificare.mesaj,
+  };
+}
+
 describe('Notificarile la rezervare', () => {
   it('rezervarea confirmata ii trimite utilizatorului o notificare Confirmare', async () => {
     const slot = await createSlot();
@@ -91,13 +104,7 @@ describe('Notificarile la rezervare', () => {
     const res = await cerere('get', '/notificari', token);
 
     const idRezervare = rezervare.body.id_rezervare;
-    expect(
-      res.body.map((notificare) => ({
-        id_rezervare: notificare.id_rezervare,
-        tip: notificare.tip,
-        mesaj: notificare.mesaj,
-      })),
-    ).toEqual([
+    expect(res.body.map(toRezervareTipMesaj)).toEqual([
       {
         id_rezervare: idRezervare,
         tip: 'Anulare',
@@ -140,13 +147,7 @@ describe('Notificarile la lista de asteptare', () => {
     );
     const res = await cerere('get', '/notificari', asteapta.token);
 
-    expect(
-      res.body.map((notificare) => ({
-        id_rezervare: notificare.id_rezervare,
-        tip: notificare.tip,
-        mesaj: notificare.mesaj,
-      })),
-    ).toEqual([
+    expect(res.body.map(toRezervareTipMesaj)).toEqual([
       {
         // Oferta nu are inca o rezervare.
         id_rezervare: null,
@@ -304,6 +305,8 @@ describe('Lista notificarilor', () => {
 
   it('GET /notificari listeaza cu id_rezervare null o notificare fara rezervare, ca cele de dinainte de YT-114', async () => {
     const { token, utilizator } = await createUtilizatorAutentificat();
+    // Direct in baza: API-ul nu mai creeaza notificari fara id_rezervare
+    // decat pentru oferte, iar aici e o notificare veche, fara rezervare.
     await Notificare.create({
       id_utilizator: utilizator.id_utilizator,
       tip: 'Mentenanta',
