@@ -16,8 +16,9 @@ const HTTP_NOT_FOUND = 404;
 
 /**
  * O notificare asa cum iese din API.
- * @typedef {{id_notificare: number, tip: string, mesaj: string,
- *   data_trimiterii: string, citita: boolean}} NotificarePublica
+ * @typedef {{id_notificare: number, id_rezervare: number | null, tip: string,
+ *   mesaj: string, data_trimiterii: string, citita: boolean}}
+ *   NotificarePublica
  */
 
 /**
@@ -34,6 +35,7 @@ const HTTP_NOT_FOUND = 404;
 function toNotificarePublica(notificare) {
   return {
     id_notificare: notificare.id_notificare,
+    id_rezervare: notificare.id_rezervare,
     tip: notificare.tip,
     mesaj: notificare.mesaj,
     data_trimiterii: toIsoRomania(notificare.data_trimiterii),
@@ -45,7 +47,8 @@ function toNotificarePublica(notificare) {
  * Salveaza notificarea in tranzactia apelantului si o anunta pe fluxul de
  * evenimente doar dupa commit: o tranzactie anulata nu lasa nicio notificare,
  * deci nici evenimentul ei.
- * @param {{id_utilizator: number, tip: string, mesaj: string}} date
+ * @param {{id_utilizator: number, id_rezervare?: number, tip: string,
+ *   mesaj: string}} date
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<void>}
  */
@@ -65,16 +68,18 @@ const SCHIMBARI_REZERVARE = {
 /**
  * Anunta utilizatorul ca rezervarea lui a fost confirmata sau anulata.
  * @param {'Confirmare' | 'Anulare'} tip
- * @param {number} idUtilizator proprietarul rezervarii
+ * @param {{id_rezervare: number, id_utilizator: number}} rezervare
+ *   rezervarea anuntata si proprietarul ei
  * @param {SlotMesaj} slot
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<void>}
  */
-export async function notifyRezervare(tip, idUtilizator, slot, transaction) {
+export async function notifyRezervare(tip, rezervare, slot, transaction) {
   const interval = formatIntervalRomania(slot.ora_inceput, slot.ora_sfarsit);
   await insertNotificare(
     {
-      id_utilizator: idUtilizator,
+      id_utilizator: rezervare.id_utilizator,
+      id_rezervare: rezervare.id_rezervare,
       tip,
       mesaj: `Rezervarea la ${slot.denumire}, ${interval}, ${SCHIMBARI_REZERVARE[tip]}.`,
     },
