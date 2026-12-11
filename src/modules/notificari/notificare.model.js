@@ -1,4 +1,4 @@
-// Modelul Sequelize pentru tabela notificare (migrarea 0009).
+// Modelul Sequelize pentru tabela notificare (migrarile 0009 si 0012).
 import { DataTypes } from 'sequelize';
 
 import { sequelize } from '../../config/database.js';
@@ -23,6 +23,11 @@ export const Notificare = sequelize.define(
     id_utilizator: {
       type: DataTypes.INTEGER,
       allowNull: false,
+    },
+    // Rezervarea anuntata; null pentru notificarile fara rezervare.
+    id_rezervare: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
     },
     tip: {
       type: DataTypes.ENUM(...TIPURI_NOTIFICARE),

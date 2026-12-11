@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../src/app.js';
 import { Facilitate } from '../src/modules/facilitati/facilitate.model.js';
+import { Notificare } from '../src/modules/notificari/notificare.model.js';
 import { Slot } from '../src/modules/sloturi/slot.model.js';
 import { createUtilizatorAutentificat } from './setup/utilizator-autentificat.js';
 
@@ -55,13 +56,16 @@ describe('Notificarile la rezervare', () => {
     const slot = await createSlot();
     const { token } = await createUtilizatorAutentificat();
 
-    await cerere('post', '/rezervari', token, { id_slot: slot.id_slot });
+    const rezervare = await cerere('post', '/rezervari', token, {
+      id_slot: slot.id_slot,
+    });
     const res = await cerere('get', '/notificari', token);
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual([
       {
         id_notificare: 1,
+        id_rezervare: rezervare.body.id_rezervare,
         tip: 'Confirmare',
         mesaj:
           'Rezervarea la Teren tenis, 11 martie 10:00 - 11:00, a fost confirmata.',
@@ -86,13 +90,22 @@ describe('Notificarile la rezervare', () => {
     );
     const res = await cerere('get', '/notificari', token);
 
-    expect(res.body.map(({ tip, mesaj }) => ({ tip, mesaj }))).toEqual([
+    const idRezervare = rezervare.body.id_rezervare;
+    expect(
+      res.body.map((notificare) => ({
+        id_rezervare: notificare.id_rezervare,
+        tip: notificare.tip,
+        mesaj: notificare.mesaj,
+      })),
+    ).toEqual([
       {
+        id_rezervare: idRezervare,
         tip: 'Anulare',
         mesaj:
           'Rezervarea la Teren tenis, 11 martie 10:00 - 11:00, a fost anulata.',
       },
       {
+        id_rezervare: idRezervare,
         tip: 'Confirmare',
         mesaj:
           'Rezervarea la Teren tenis, 11 martie 10:00 - 11:00, a fost confirmata.',
@@ -127,8 +140,16 @@ describe('Notificarile la lista de asteptare', () => {
     );
     const res = await cerere('get', '/notificari', asteapta.token);
 
-    expect(res.body.map(({ tip, mesaj }) => ({ tip, mesaj }))).toEqual([
+    expect(
+      res.body.map((notificare) => ({
+        id_rezervare: notificare.id_rezervare,
+        tip: notificare.tip,
+        mesaj: notificare.mesaj,
+      })),
+    ).toEqual([
       {
+        // Oferta nu are inca o rezervare.
+        id_rezervare: null,
         tip: 'LocEliberat',
         mesaj:
           'S-a eliberat un loc la Teren tenis, 11 martie 10:00 - 11:00. ' +
@@ -168,16 +189,21 @@ describe('Notificarile la lista de asteptare', () => {
   it('acceptarea ofertei ii trimite o notificare Confirmare', async () => {
     const [primul] = await createOfertaPentruPrimul(1);
 
-    await cerere(
+    const acceptare = await cerere(
       'post',
       `/lista-asteptare/${primul.idInscriere}/acceptare`,
       primul.token,
     );
     const res = await cerere('get', '/notificari', primul.token);
 
-    expect(res.body.map(({ tip }) => tip)).toEqual([
-      'Confirmare',
-      'LocEliberat',
+    expect(
+      res.body.map((notificare) => ({
+        id_rezervare: notificare.id_rezervare,
+        tip: notificare.tip,
+      })),
+    ).toEqual([
+      { id_rezervare: acceptare.body.id_rezervare, tip: 'Confirmare' },
+      { id_rezervare: null, tip: 'LocEliberat' },
     ]);
   });
 
@@ -274,6 +300,29 @@ describe('Lista notificarilor', () => {
 
     expect(necitite.body.map(({ tip }) => tip)).toEqual(['Anulare']);
     expect(citite.body.map(({ tip }) => tip)).toEqual(['Confirmare']);
+  });
+
+  it('GET /notificari listeaza cu id_rezervare null o notificare fara rezervare, ca cele de dinainte de YT-114', async () => {
+    const { token, utilizator } = await createUtilizatorAutentificat();
+    await Notificare.create({
+      id_utilizator: utilizator.id_utilizator,
+      tip: 'Mentenanta',
+      mesaj: 'Terenul de tenis este in mentenanta.',
+    });
+
+    const res = await cerere('get', '/notificari', token);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      {
+        id_notificare: 1,
+        id_rezervare: null,
+        tip: 'Mentenanta',
+        mesaj: 'Terenul de tenis este in mentenanta.',
+        data_trimiterii: expect.stringMatching(ISO_CU_OFFSET),
+        citita: false,
+      },
+    ]);
   });
 
   it('GET /notificari cu citita care nu e true sau false primeste 400', async () => {

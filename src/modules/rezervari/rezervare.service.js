@@ -343,7 +343,7 @@ export async function insertRezervare(
     }
     throw err;
   }
-  await notifyRezervare('Confirmare', idUtilizator, slot, transaction);
+  await notifyRezervare('Confirmare', rezervare, slot, transaction);
   return toRezervarePublica(rezervare, slot);
 }
 
@@ -449,7 +449,7 @@ export async function cancelRezervare(idRezervare, utilizator) {
     }
     await updateAnulata(rand, utilizator, transaction);
     // Anunta proprietarul, si cand anuleaza un administrator.
-    await notifyRezervare('Anulare', rand.id_utilizator, rand, transaction);
+    await notifyRezervare('Anulare', rand, rand, transaction);
     return {
       rezervare: toRezervarePublica(
         { ...rand, stare_rezervare: STARE_ANULATA },
