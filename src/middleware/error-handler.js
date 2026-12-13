@@ -50,6 +50,16 @@ export function errorHandler(err, _req, res, _next) {
     return;
   }
 
+  // Parametru din URL cu o secventa procentuala invalida (de exemplu %ff):
+  // router-ul Express nu il poate decoda si arunca URIError.
+  if (err instanceof URIError) {
+    res.status(HTTP_BAD_REQUEST).json({
+      cod: 'DATE_INVALIDE',
+      mesaj: 'Adresa cererii contine caractere codificate gresit.',
+    });
+    return;
+  }
+
   console.error(err);
   res.status(HTTP_INTERNAL_ERROR).json({
     cod: 'EROARE_SERVER',
