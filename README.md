@@ -189,6 +189,20 @@ event: slot-actualizat
 data: {"id_slot":15,"id_facilitate":5,"stare":"Liber","locuri_libere":1}
 ```
 
+Evenimentul `oferta-noua` anunță o ofertă nouă pentru un loc eliberat, făcută primului de pe lista de așteptare care nu are încă ofertă. Se trimite câte unul pentru fiecare ofertă nouă, după ce tranzacția s-a încheiat, când:
+
+- se anulează o rezervare (de utilizator sau de un administrator);
+- se retrage de pe listă cineva care avea o ofertă activă;
+- expiră o ofertă și locul trece la următorul (job-ul periodic și cererile care procesează întâi ofertele expirate, `POST /rezervari` și `GET /lista-asteptare`);
+- o rezervare devine `Neonorata` (vezi **Neprezentarea**).
+
+Datele sunt `id_inscriere`, `id_slot` și `expirare_oferta` (ISO 8601 cu offset, ora României). Fluxul e public, deci evenimentul nu spune cui i s-a făcut oferta: interfața compară `id_inscriere` cu înscrierile proprii. Nu se trimite nimic când nu se face nicio ofertă (lista e goală, slotul e în mentenanță sau s-a terminat). Starea slotului se anunță separat, cu `slot-actualizat`.
+
+```text
+event: oferta-noua
+data: {"id_inscriere":42,"id_slot":15,"expirare_oferta":"2026-11-20T08:45:00+02:00"}
+```
+
 Evenimentul `lista-actualizata` anunță că pozițiile de pe lista de așteptare a unui slot s-au schimbat: cineva din față s-a retras, a acceptat oferta sau i-a expirat oferta. Nu spune cine s-a mutat; interfața reîncarcă `GET /lista-asteptare` dacă are o înscriere pe acel slot. Nu se trimite când nicio poziție nu s-a schimbat (de exemplu, când pleacă ultimul de pe listă).
 
 ```text
