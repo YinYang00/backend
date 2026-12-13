@@ -3,14 +3,20 @@
 import bcrypt from 'bcrypt';
 import { UniqueConstraintError } from 'sequelize';
 
+import { sequelize } from '../../config/database.js';
 import { AppError } from '../../utils/app-error.js';
 import { Utilizator } from '../utilizatori/utilizator.model.js';
 import { toUtilizatorPublic } from '../utilizatori/utilizator.service.js';
 
+import {
+  createTokenConfirmare,
+  sendEmailConfirmare,
+} from './confirmare-email.service.js';
 import { createToken } from './token.service.js';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
 const BCRYPT_ROUNDS = 10;
 
@@ -37,12 +43,46 @@ function getCategorieByEmail(email) {
 }
 
 /**
- * Creeaza contul unui utilizator nou, cu rolul Utilizator.
+ * Salveaza contul nou, neconfirmat. Un cont neconfirmat al carui link de
+ * confirmare a expirat se inlocuieste: altfel cine a creat contul cu adresa
+ * altcuiva ar bloca adresa pentru titularul ei.
+ * @param {object} date coloanele contului, cu tokenul de confirmare
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<Utilizator>}
+ * @throws {import('sequelize').UniqueConstraintError} daca adresa are deja
+ *   un cont confirmat sau unul cu link-ul inca valabil.
+ */
+async function saveUtilizatorNou(date, transaction) {
+  const existent = await Utilizator.findOne({
+    where: { email: date.email },
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+  if (
+    existent &&
+    !existent.email_confirmat &&
+    existent.token_confirmare_expira <= new Date()
+  ) {
+    return existent.update(date, { transaction });
+  }
+  return Utilizator.create(
+    { ...date, rol: 'Utilizator', email_confirmat: false },
+    { transaction },
+  );
+}
+
+/**
+ * Creeaza contul unui utilizator nou, cu rolul Utilizator, neconfirmat, si
+ * trimite la adresa lui link-ul de confirmare (YT-117).
  * @param {{nume: string, email: string, parola: string}} date
+ * @param {import('nodemailer').Transporter} transportEmail
  * @returns {Promise<UtilizatorPublic>}
  * @throws {AppError} 400 daca e-mailul nu este al USV.
  */
-export async function registerUtilizator({ nume, email, parola }) {
+export async function registerUtilizator(
+  { nume, email, parola },
+  transportEmail,
+) {
   const categorie = getCategorieByEmail(email);
   if (!categorie) {
     throw new AppError(
@@ -51,15 +91,22 @@ export async function registerUtilizator({ nume, email, parola }) {
       'Contul se face doar cu un e-mail @student.usv.ro sau @usv.ro.',
     );
   }
+  const { token, coloane } = createTokenConfirmare();
+  const date = {
+    nume,
+    email,
+    parola_hash: await bcrypt.hash(parola, BCRYPT_ROUNDS),
+    categorie,
+    ...coloane,
+  };
   try {
-    const utilizator = await Utilizator.create({
-      nume,
-      email,
-      parola_hash: await bcrypt.hash(parola, BCRYPT_ROUNDS),
-      categorie,
-      rol: 'Utilizator',
+    // Contul se salveaza doar daca e-mailul de confirmare a plecat; altfel
+    // adresa ar ramane blocata de un cont pe care nu-l poate confirma nimeni.
+    return await sequelize.transaction(async (transaction) => {
+      const utilizator = await saveUtilizatorNou(date, transaction);
+      await sendEmailConfirmare(transportEmail, utilizator, token);
+      return toUtilizatorPublic(utilizator);
     });
-    return toUtilizatorPublic(utilizator);
   } catch (err) {
     if (err instanceof UniqueConstraintError) {
       throw new AppError(
@@ -87,6 +134,16 @@ export async function loginUtilizator({ email, parola }) {
       HTTP_UNAUTHORIZED,
       'AUTENTIFICARE_ESUATA',
       'E-mailul sau parola nu sunt corecte.',
+    );
+  }
+  // Abia dupa parola corecta, ca raspunsul sa nu spuna altcuiva ca adresa
+  // are un cont neconfirmat.
+  if (!utilizator.email_confirmat) {
+    throw new AppError(
+      HTTP_FORBIDDEN,
+      'EMAIL_NECONFIRMAT',
+      'Confirma adresa de e-mail din mesajul primit la crearea contului, ' +
+        'apoi autentifica-te.',
     );
   }
   return {

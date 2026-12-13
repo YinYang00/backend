@@ -141,6 +141,8 @@ async function addConturi() {
     await Utilizator.create({
       ...cont,
       parola_hash: await bcrypt.hash(parola, BCRYPT_ROUNDS),
+      // Adresele de demo nu primesc e-mailuri, deci contul e confirmat deja.
+      email_confirmat: true,
     });
     console.info(`Am creat contul de demo ${cont.email}.`);
   }

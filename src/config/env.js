@@ -44,9 +44,16 @@ function readIntreg(nume, implicit, min, max) {
   return valoare;
 }
 
+const port = Number(process.env.PORT ?? DEFAULT_PORT);
+
 export const env = {
-  port: Number(process.env.PORT ?? DEFAULT_PORT),
+  port,
+  // Originea frontend-ului: singura acceptata de CORS si cea spre care trimite
+  // link-ul de confirmare a e-mailului (YT-117) dupa confirmare.
   corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+  // Adresa la care utilizatorii ajung la acest server, pentru link-urile din
+  // e-mailuri (YT-117).
+  urlPublic: process.env.URL_PUBLIC || `http://localhost:${port}`,
   // Fara valoare implicita: un secret scris in cod ar permite oricui sa
   // semneze tokenuri valide.
   jwtSecret: process.env.JWT_SECRET,

@@ -56,6 +56,22 @@ export const Utilizator = sequelize.define(
       type: DataTypes.DATE,
       allowNull: true,
     },
+    // Confirmarea e-mailului (YT-117, migrarea 0013). Un cont neconfirmat nu
+    // se poate autentifica. Din token se pastreaza doar hash-ul SHA-256.
+    email_confirmat: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    token_confirmare_hash: {
+      type: DataTypes.CHAR(64),
+      allowNull: true,
+      unique: true,
+    },
+    token_confirmare_expira: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
   },
   {
     tableName: 'utilizator',

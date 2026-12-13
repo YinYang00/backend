@@ -2,6 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 
+import { createTransportEmail } from './config/email.js';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
@@ -22,9 +23,13 @@ const API_PREFIX = '/api/v1';
 /**
  * Construieste aplicatia Express, fara sa porneasca serverul (folosita si in
  * teste).
+ * @param {object} [optiuni]
+ * @param {import('nodemailer').Transporter} [optiuni.transportEmail]
+ *   transportul pentru e-mailurile trimise din cereri (confirmarea contului,
+ *   YT-117); implicit cel din .env
  * @returns {import('express').Express}
  */
-export function createApp() {
+export function createApp({ transportEmail = createTransportEmail() } = {}) {
   const app = express();
 
   // Antetele de securitate HTTP (YT-73); helmet scoate si X-Powered-By.
@@ -40,7 +45,7 @@ export function createApp() {
   app.get(`${API_PREFIX}/health`, (_req, res) => {
     res.json({ status: 'ok' });
   });
-  app.use(`${API_PREFIX}/auth`, createAuthRouter());
+  app.use(`${API_PREFIX}/auth`, createAuthRouter(transportEmail));
   app.use(`${API_PREFIX}/evenimente`, evenimenteRouter);
   app.use(`${API_PREFIX}/facilitati`, facilitatiRouter);
   app.use(`${API_PREFIX}/facilitati/:id_facilitate/sloturi`, sloturiRouter);

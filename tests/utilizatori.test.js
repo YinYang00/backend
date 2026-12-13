@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
+import { registerContConfirmat } from './setup/cont-confirmat.js';
 import { createUtilizatorAutentificat } from './setup/utilizator-autentificat.js';
 
 const app = createApp();
@@ -16,7 +17,7 @@ describe('GET /utilizatori/me', () => {
       email: 'andrei.popescu@student.usv.ro',
       parola: 'parola-sigura',
     };
-    await request(app).post('/api/v1/auth/inregistrare').send(cont);
+    await registerContConfirmat(app, cont);
     const login = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: cont.email, parola: cont.parola });

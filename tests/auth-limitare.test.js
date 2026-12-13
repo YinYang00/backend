@@ -2,8 +2,8 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from '../src/app.js';
+import { registerContConfirmat } from './setup/cont-confirmat.js';
 
-const URL_INREGISTRARE = '/api/v1/auth/inregistrare';
 const URL_LOGIN = '/api/v1/auth/login';
 const STUDENT = {
   nume: 'Andrei Popescu',
@@ -34,7 +34,7 @@ describe('POST /auth/login, limitarea incercarilor', () => {
 
   beforeEach(async () => {
     app = createApp();
-    await request(app).post(URL_INREGISTRARE).send(STUDENT);
+    await registerContConfirmat(app, STUDENT);
   });
 
   it('raspunde 429 dupa 5 parole gresite, chiar si cu parola corecta', async () => {
@@ -75,7 +75,7 @@ describe('POST /auth/login, limitarea incercarilor', () => {
 
   it('nu blocheaza alt cont de pe aceeasi adresa IP', async () => {
     const coleg = { ...STUDENT, email: 'maria.ionescu@student.usv.ro' };
-    await request(app).post(URL_INREGISTRARE).send(coleg);
+    await registerContConfirmat(app, coleg);
     await sendParoleGresite(app, INCERCARI_PERMISE);
 
     const res = await request(app)
