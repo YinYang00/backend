@@ -131,6 +131,17 @@ describe('POST /facilitati', () => {
     expect(res.status).toBe(400);
   });
 
+  it('raspunde 400 cand capacitatea depaseste un INTEGER', async () => {
+    const res = await request(app)
+      .post(URL)
+      .set('Authorization', await createAntetAdministrator())
+      .send({ ...TENIS, capacitate_maxima: 99999999999 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.cod).toBe('DATE_INVALIDE');
+    expect(await Facilitate.count()).toBe(0);
+  });
+
   it('raspunde 409 pentru o denumire duplicata', async () => {
     await Facilitate.create(TENIS);
 
@@ -244,6 +255,16 @@ describe('erori generale', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.cod).toBe('JSON_INVALID');
+  });
+
+  it('raspunde 400, nu 500, pentru un parametru din URL malformat', async () => {
+    const res = await request(app).get(`${URL}/%ff`);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      cod: 'DATE_INVALIDE',
+      mesaj: expect.any(String),
+    });
   });
 
   it('raspunde 404 pentru o ruta inexistenta', async () => {
