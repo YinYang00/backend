@@ -4,7 +4,7 @@ import helmet from 'helmet';
 
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
-import { authRouter } from './modules/auth/auth.routes.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { evenimenteRouter } from './modules/evenimente/eveniment.routes.js';
 import { UPLOADS_URL } from './modules/facilitati/facilitate.imagine.js';
 import { facilitatiRouter } from './modules/facilitati/facilitate.routes.js';
@@ -40,7 +40,7 @@ export function createApp() {
   app.get(`${API_PREFIX}/health`, (_req, res) => {
     res.json({ status: 'ok' });
   });
-  app.use(`${API_PREFIX}/auth`, authRouter);
+  app.use(`${API_PREFIX}/auth`, createAuthRouter());
   app.use(`${API_PREFIX}/evenimente`, evenimenteRouter);
   app.use(`${API_PREFIX}/facilitati`, facilitatiRouter);
   app.use(`${API_PREFIX}/facilitati/:id_facilitate/sloturi`, sloturiRouter);
