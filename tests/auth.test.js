@@ -172,4 +172,16 @@ describe('POST /auth/login', () => {
     expect(res.status).toBe(400);
     expect(res.body.cod).toBe('DATE_INVALIDE');
   });
+
+  it('raspunde 413 pentru un corp JSON de peste 100 KB', async () => {
+    const res = await request(app)
+      .post(URL_LOGIN)
+      .send({ email: STUDENT.email, parola: 'a'.repeat(101 * 1024) });
+
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({
+      cod: 'CERERE_PREA_MARE',
+      mesaj: expect.any(String),
+    });
+  });
 });
