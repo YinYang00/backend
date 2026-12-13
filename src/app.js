@@ -1,5 +1,6 @@
 import cors from 'cors';
 import express from 'express';
+import helmet from 'helmet';
 
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
@@ -26,6 +27,11 @@ const API_PREFIX = '/api/v1';
 export function createApp() {
   const app = express();
 
+  // Antetele de securitate HTTP (YT-73); helmet scoate si X-Powered-By.
+  // Frontend-ul ruleaza pe alta origine si afiseaza imaginile din /uploads,
+  // deci resursele se pot incarca si de pe alte origini (implicit ar fi
+  // same-origin). Raspunsurile JSON raman protejate de CORS.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cors({ origin: env.corsOrigin }));
   app.use(express.json());
   // Imaginile incarcate (YT-110), ca fisiere statice.
