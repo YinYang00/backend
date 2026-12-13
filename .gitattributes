@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# cmd.exe citeste gresit etichetele din fisierele .bat cu LF.
+*.bat text eol=crlf
