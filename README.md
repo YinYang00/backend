@@ -2,6 +2,20 @@
 
 Serverul REST al aplicației Campus Sports Booking (Node.js + Express.js + PostgreSQL + Sequelize).
 
+## Pornirea întregii aplicații (fără Node.js)
+
+Pentru beneficiar și pentru demo: cu [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalat, dublu-click pe `porneste.bat`. Scriptul pornește Docker Desktop dacă e nevoie, apoi baza de date, backend-ul, interfața (construită din ramura `main` a [frontend-ului](https://github.com/YinYang00/frontend)) și Mailpit, din `docker-compose.aplicatie.yml`, și deschide aplicația pe `http://localhost:8080`. E-mailurile trimise se văd pe `http://localhost:8081`.
+
+La fiecare pornire, backend-ul aplică migrările noi și adaugă datele de demo care lipsesc (`docker/porneste.sh`), deci baza nu se creează de mână. `JWT_SECRET` se generează la prima pornire și se păstrează în volumul `date-backend`, împreună cu imaginile facilităților. Cu `DATE_DEMO: 'false'` în `docker-compose.aplicatie.yml` se aplică doar schema, fără facilitățile și conturile de demo.
+
+| Fișier              | Ce face                                                               |
+| ------------------- | --------------------------------------------------------------------- |
+| `porneste.bat`      | pornește aplicația și o deschide în browser                           |
+| `opreste.bat`       | oprește aplicația; datele rămân                                       |
+| `sterge-datele.bat` | după confirmare, șterge toate datele; la pornire rămân doar cele demo |
+
+Baza de date și API-ul nu se expun pe calculator, iar porturile diferă de cele de mai jos, deci aplicația pornită așa nu intră în conflict cu mediul de dezvoltare. Pentru a construi interfața dintr-o copie locală în loc de GitHub, se setează `FRONTEND_SRC` (de exemplu `../frontend`) înainte de `porneste.bat`.
+
 ## Instalare
 
 Cerințe: Node.js 20+ și [Docker Desktop](https://www.docker.com/products/docker-desktop/) pornit. Nu se instalează PostgreSQL și nu se scrie SQL de mână.

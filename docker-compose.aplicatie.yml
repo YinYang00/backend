@@ -1,0 +1,78 @@
+# Toata aplicatia in Docker, pentru instalarea la beneficiar (YT-122): baza de
+# date, backend-ul, interfata si Mailpit. O pornesc porneste.bat si
+# opreste.bat; nu cere Node.js, PostgreSQL sau un .env scris de mana.
+#
+#   docker compose -f docker-compose.aplicatie.yml -p campus-sports-booking up -d --build
+#
+# Aplicatia: http://localhost:8080. E-mailurile trimise: http://localhost:8081.
+# Baza de date si API-ul nu se expun pe calculator, iar porturile difera de
+# cele din docker-compose.yml, deci aplicatia nu intra in conflict cu un
+# PostgreSQL instalat local sau cu mediul de dezvoltare.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: campus_sports_booking
+    volumes:
+      - date-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  backend:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: campus_sports_booking
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      CORS_ORIGIN: http://localhost:8080
+      UPLOADS_DIR: /app/date/uploads
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      # false: doar schema, fara facilitatile si conturile de demo.
+      DATE_DEMO: 'true'
+    volumes:
+      - date-backend:/app/date
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+    restart: unless-stopped
+
+  frontend:
+    # Interfata se construieste direct din GitHub, ramura main; pentru o copie
+    # locala, FRONTEND_SRC=../frontend.
+    build: ${FRONTEND_SRC:-https://github.com/YinYang00/frontend.git#main}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - '8080:80'
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - '8081:8025'
+    restart: unless-stopped
+
+volumes:
+  date-postgres:
+  date-backend:
