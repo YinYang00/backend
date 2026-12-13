@@ -233,6 +233,12 @@ data: {"id_notificare":7}
 
 Lista conexiunilor e în memorie, deci evenimentele ajung doar la clienții aceluiași proces de server.
 
+## Confirmarea e-mailului
+
+Un cont nou e neconfirmat: `POST /auth/inregistrare` trimite la adresa contului un link `GET /auth/confirmare/:token`, valabil 24 de ore, iar până la deschiderea lui `POST /auth/login` răspunde `403 EMAIL_NECONFIRMAT`. Link-ul confirmă contul și trimite browserul la `CORS_ORIGIN/autentificare?confirmat=1`; un link inexistent, folosit deja sau expirat primește `400 TOKEN_CONFIRMARE_INVALID`. Adresa serverului din link vine din `URL_PUBLIC` (implicit `http://localhost:PORT`). În baza de date se păstrează doar hash-ul SHA-256 al tokenului (migrarea 0013, care marchează confirmate conturile existente).
+
+Dacă e-mailul nu pleacă, contul nu se creează (`503 EMAIL_NETRIMIS`). După expirarea link-ului, adresa se poate înregistra din nou: contul neconfirmat se înlocuiește și primește un link nou. Conturile de demo din `npm run setup` sunt create confirmate.
+
 ## Reminderele pe e-mail
 
 Un job pornit din `server.js` rulează în fiecare minut și trimite fiecărei rezervări `Confirmata` un e-mail cu 24h și unul cu 2h înainte de slot, cu facilitatea, intervalul în ora României și locația. Fiecare reminder pleacă o singură dată: job-ul îl marchează în `rezervare` (`reminder_24h_trimis`, `reminder_2h_trimis`, migrarea 0010) înainte de e-mail, într-o singură interogare, deci rulările repetate sau simultane nu trimit duplicate. Dacă trimiterea eșuează, marcajul se șterge și reminderul se reîncearcă la rularea următoare.

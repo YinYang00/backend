@@ -9,6 +9,8 @@ import { env } from './env.js';
 // STARTTLS, daca serverul il ofera.
 const PORT_SMTPS = 465;
 
+let avertizatFaraSmtp = false;
+
 /**
  * Un transport care scrie e-mailurile in consola in loc sa le trimita.
  * @returns {import('nodemailer').Transport}
@@ -35,10 +37,14 @@ function createTransportConsola() {
 export function createTransportEmail() {
   const { host, port, user, password, from } = env.smtp;
   if (!host) {
-    console.warn(
-      'SMTP_HOST lipseste din .env: e-mailurile se scriu in consola, ' +
-        'nu se trimit.',
-    );
+    // O singura data: testele creeaza cate o aplicatie pentru fiecare fisier.
+    if (!avertizatFaraSmtp) {
+      avertizatFaraSmtp = true;
+      console.warn(
+        'SMTP_HOST lipseste din .env: e-mailurile se scriu in consola, ' +
+          'nu se trimit.',
+      );
+    }
     return nodemailer.createTransport(createTransportConsola(), { from });
   }
   return nodemailer.createTransport(

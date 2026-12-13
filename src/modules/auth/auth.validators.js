@@ -1,6 +1,6 @@
 // Regulile de validare pentru rutele de autentificare, aceleasi limite ca in
 // tabela utilizator din PostgreSQL.
-import { body } from 'express-validator';
+import { body, param } from 'express-validator';
 
 const MAX_NUME = 100;
 const MAX_EMAIL = 150;
@@ -50,4 +50,11 @@ export const loginBodyRules = [
     .trim()
     .toLowerCase(),
   body('parola').isString().withMessage('Campul parola este obligatoriu.'),
+];
+
+// Tokenul din link-ul de confirmare (YT-117): 32 de octeti aleatori, in hex.
+export const confirmareParamRules = [
+  param('token')
+    .matches(/^[0-9a-f]{64}$/)
+    .withMessage('Link-ul de confirmare nu este valid.'),
 ];

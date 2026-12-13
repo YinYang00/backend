@@ -30,7 +30,9 @@ try {
 
 // In Express 5 eroarea de pornire (de exemplu portul ocupat) ajunge in
 // callback, nu ca exceptie, deci trebuie verificata explicit.
-createApp().listen(env.port, (err) => {
+const transportEmail = createTransportEmail();
+
+createApp({ transportEmail }).listen(env.port, (err) => {
   if (err) {
     console.error(
       `Serverul nu a putut porni pe portul ${env.port}: ${err.message}. ` +
@@ -44,7 +46,6 @@ createApp().listen(env.port, (err) => {
       console.error('Ofertele expirate nu au putut fi procesate:', eroare);
     });
   }, INTERVAL_OFERTE_MS);
-  const transportEmail = createTransportEmail();
   setInterval(() => {
     sendRemindere(transportEmail).catch((eroare) => {
       console.error('Reminderele nu au putut fi trimise:', eroare);

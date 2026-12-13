@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from '../src/app.js';
 import { Utilizator } from '../src/modules/utilizatori/utilizator.model.js';
+import { registerContConfirmat } from './setup/cont-confirmat.js';
 
 const app = createApp();
 const URL = '/api/v1/auth/inregistrare';
@@ -123,7 +124,7 @@ describe('POST /auth/login', () => {
   const URL_LOGIN = '/api/v1/auth/login';
 
   beforeEach(async () => {
-    await request(app).post(URL).send(STUDENT);
+    await registerContConfirmat(app, STUDENT);
   });
 
   it('raspunde 200 cu un token si utilizatorul, fara parola', async () => {
