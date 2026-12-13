@@ -4,7 +4,7 @@ Serverul REST al aplicației Campus Sports Booking (Node.js + Express.js + Postg
 
 ## Pornirea întregii aplicații (fără Node.js)
 
-Pentru beneficiar și pentru demo: cu [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalat, dublu-click pe `porneste.bat`. Scriptul pornește Docker Desktop dacă e nevoie, apoi baza de date, backend-ul, interfața (construită din ramura `main` a [frontend-ului](https://github.com/YinYang00/frontend)) și Mailpit, din `docker-compose.aplicatie.yml`, și deschide aplicația pe `http://localhost:8080`. E-mailurile trimise se văd pe `http://localhost:8081`.
+Pentru beneficiar și pentru demo: cu [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalat, dublu-click pe `porneste.bat`. Scriptul pornește Docker Desktop dacă e nevoie, apoi baza de date, backend-ul, interfața (construită din ramura `main` a [frontend-ului](https://github.com/YinYang00/frontend)) și Mailpit, din `docker-compose.aplicatie.yml`, și deschide aplicația pe `http://localhost:8080`. E-mailurile trimise se văd pe `http://localhost:8081`, inclusiv link-ul de confirmare al unui cont nou (conturile de demo sunt deja confirmate).
 
 La fiecare pornire, backend-ul aplică migrările noi și adaugă datele de demo care lipsesc (`docker/porneste.sh`), deci baza nu se creează de mână. `JWT_SECRET` se generează la prima pornire și se păstrează în volumul `date-backend`, împreună cu imaginile facilităților. Cu `DATE_DEMO: 'false'` în `docker-compose.aplicatie.yml` se aplică doar schema, fără facilitățile și conturile de demo.
 

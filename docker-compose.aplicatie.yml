@@ -36,6 +36,9 @@ services:
       DB_USER: postgres
       DB_PASSWORD: postgres
       CORS_ORIGIN: http://localhost:8080
+      # Adresa din link-ul de confirmare a contului (YT-117); backend-ul se
+      # vede doar prin interfata, deci aceeasi adresa.
+      URL_PUBLIC: http://localhost:8080
       UPLOADS_DIR: /app/date/uploads
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
