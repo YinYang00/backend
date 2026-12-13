@@ -2,6 +2,7 @@ import { AppError } from '../utils/app-error.js';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
+const HTTP_PAYLOAD_TOO_LARGE = 413;
 const HTTP_INTERNAL_ERROR = 500;
 
 /**
@@ -35,6 +36,16 @@ export function errorHandler(err, _req, res, _next) {
     res.status(HTTP_BAD_REQUEST).json({
       cod: 'JSON_INVALID',
       mesaj: 'Corpul cererii nu este un JSON valid.',
+    });
+    return;
+  }
+
+  // Corp mai mare decat limita lui express.json() (100 KB): tot o greseala a
+  // clientului, nu a serverului.
+  if (err.type === 'entity.too.large') {
+    res.status(HTTP_PAYLOAD_TOO_LARGE).json({
+      cod: 'CERERE_PREA_MARE',
+      mesaj: 'Corpul cererii depaseste limita de 100 KB.',
     });
     return;
   }
